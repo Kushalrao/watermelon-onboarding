@@ -4,8 +4,11 @@ import SwiftUI
 /// prices at the trailing edge with today's NAV beside the end of the curve, and the periods under it.
 ///
 /// It is drawn three ways. On the sheet's page (Figma 101:15003) it stands on the page's ground. In the card
-/// (101:15916) it has the fund's return over it, a line across at each marked price, and its chosen period
-/// filled. In the pop-up the card opens out into it is the card's chart, taller.
+/// (541:11300, which took the place of 101:15916) it has the fund's return over it and, under that, what funds
+/// of its kind have returned on average, with that average's own line beside the fund's; its curve runs the
+/// card's whole width, with no prices beside it, and its chosen period is ringed. In the pop-up the card opens
+/// out into it is the card as it was (101:15916), taller: a line across at each marked price, the prices at
+/// the trailing edge, and its chosen period filled.
 ///
 /// It can be read with a finger: a drag across it puts a line through the curve where the finger is, with a dot
 /// on the curve and, in a pill over the line, the fund's NAV on that day and the day. The wash under the curve
@@ -33,6 +36,7 @@ struct FundGrowthChart: View {
     private static let chartFill = Color(hex: 0x85FF66) // Gap: #85FF66, under the curve, is unbound
     private static let gridInk = Color.black.opacity(0.13) // Gap: black 13%, the chart's line at a marked price, is unbound
     private static let baseInk = Color.black.opacity(0.33) // Gap: black 33%, the chart's base line, is unbound
+    private static let averageLine = Color(hex: 0x00E1FF) // Gap: #00E1FF, the average's line and its mark, is unbound
 
     /// The point of the curve under the finger, while the chart is being read
     @State private var read: Int?
@@ -62,8 +66,9 @@ struct FundGrowthChart: View {
             Geometry(size: CGSize(width: 364, height: 277), plot: CGRect(x: 14, y: 34.73, width: 290, height: 186.77),
                      trailing: 350, periods: CGPoint(x: 11, y: 235), reach: 229)
         case .card:
-            Geometry(size: CGSize(width: 364, height: 310), plot: CGRect(x: 20, y: 47, width: 296, height: 207),
-                     trailing: 356, periods: CGPoint(x: 6, y: 267), reach: 262)
+            // 541:11302 …: the curve is 334 across from 20 in, between 56 and 254 down; the periods start 17 in
+            Geometry(size: CGSize(width: 364, height: 310), plot: CGRect(x: 20, y: 56, width: 334, height: 198),
+                     trailing: 356, periods: CGPoint(x: 17, y: 267), reach: 262)
         case .popUp:
             Geometry(size: CGSize(width: 364, height: 378), plot: CGRect(x: 20, y: 47, width: 296, height: 275),
                      trailing: 356, periods: CGPoint(x: 6, y: 335), reach: 330)
@@ -173,23 +178,50 @@ struct FundGrowthChart: View {
         let marks = stride(from: reading.base, through: reading.high + reading.step, by: reading.step)
             .map { (price: $0, y: plot.maxY - plot.height * CGFloat(reading.rise($0))) }
             .filter { $0.y >= 12 && abs($0.y - end) >= 15 }
+        // What funds of its kind have returned beside it: the fund's own curve, taken at the average's pace
+        let peers = FundRanking.of(fund)
+        let pace = abs(fund.returned) > 0.01 ? peers.average / fund.returned : 1
+        let first = max(reading.prices.first ?? 1, 0.0001)
+        let averageRise = reading.prices.map { price in
+            min(max(reading.rise(first * pow(max(price / first, 0.0001), pace)), -0.02), 1.05)
+        }
         return ZStack(alignment: .topLeading) {
             if style != .sheet {
-                // 101:15918, 101:15919: a line at each marked price the curve reaches, and the base line
-                ForEach(marks.filter { $0.y >= plot.minY && $0.y < plot.maxY - 1 }, id: \.price) { mark in
-                    Self.gridInk
-                        .frame(width: 338, height: 1) // Gap: a 1 pt line, not the hairline
-                        .at(plot.minX, mark.y - 0.5)
+                if style == .popUp {
+                    // 101:15918: a line at each marked price the curve reaches
+                    ForEach(marks.filter { $0.y >= plot.minY && $0.y < plot.maxY - 1 }, id: \.price) { mark in
+                        Self.gridInk
+                            .frame(width: 338, height: 1) // Gap: a 1 pt line, not the hairline
+                            .at(plot.minX, mark.y - 0.5)
+                    }
+                    .id(period)
+                    .transition(.opacity)
                 }
-                .id(period)
-                .transition(.opacity)
+                // 101:15919, 541:11301: the base line
                 Self.baseInk
-                    .frame(width: 338, height: 1) // Gap: a 1 pt line, not the hairline
+                    .frame(width: style == .card ? 333 : 338, height: 1) // Gap: a 1 pt line, not the hairline
                     .at(plot.minX, plot.maxY - 0.5)
-                // 101:16715: the return, which gives way to the price's pill while the chart is being read
+                // 101:16715, 541:11325: the return, which gives way to the price's pill while the chart is being
+                // read
                 FundGain(fund: fund)
-                    .at(17, 19)
+                    .at(17, style == .card ? 15 : 19)
                     .opacity(read == nil ? 1 : 0)
+                if style == .card {
+                    // 541:11331: what funds of its kind have returned on average, after the mark of its line
+                    HStack(spacing: 10) { // Gap: 10 from the mark to the words, no spacing token
+                        RoundedRectangle(cornerRadius: 3, style: .continuous) // Gap: radius 3 has no radius token
+                            .fill(Self.averageLine)
+                            .frame(width: 9, height: 9)
+                        // P5 on its 19 pt line, in the tertiary ink
+                        GapText("vs Avg \(peers.noun) \(MutualFundsHouseMap.percent(peers.average))", family: .walsheim, medium: false, size: 13, lineHeight: 19, color: ColorScale.contentTertiary)
+                            .fixedSize()
+                    }
+                    .frame(height: 19)
+                    .at(20, 46)
+                    .opacity(read == nil ? 1 : 0)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Against \(peers.noun) funds' average of \(MutualFundsHouseMap.percent(peers.average))")
+                }
             }
             // 101:15005, 101:15006: the wash under the curve and the curve. Both are drawn from the period's own
             // prices, and move from one period's shape to the next's.
@@ -206,11 +238,21 @@ struct FundGrowthChart: View {
                         .frame(width: read.map { plot.width * CGFloat($0) / CGFloat(max(reading.prices.count - 1, 1)) } ?? plot.width)
                 }
                 .at(plot.minX, plot.minY)
+            if style == .card {
+                // 541:11304: the average's line, under the fund's own
+                GrowthCurve(heights: AnimatableSeries(averageRise), closed: false)
+                    .stroke(Self.averageLine, style: StrokeStyle(lineWidth: 2, lineJoin: .round)) // Gap: the average's line is 2 pt, not the hairline
+                    .frame(width: plot.width, height: plot.height)
+                    .at(plot.minX, plot.minY)
+                    .accessibilityHidden(true)
+            }
             GrowthCurve(heights: AnimatableSeries(rise), closed: false)
                 .stroke(Self.chartLine, style: StrokeStyle(lineWidth: 2.5, lineJoin: .round)) // Gap: the curve is 2.5 pt, not the hairline
                 .frame(width: plot.width, height: plot.height)
                 .at(plot.minX, plot.minY)
             // 101:15008 …: the prices at the trailing edge, and today's NAV beside the end of the curve (101:15009)
+            // The card has none (541:11300)
+            if style != .card {
             ZStack(alignment: .topLeading) {
                 ForEach(marks, id: \.price) { mark in
                     price(Self.rupees(mark.price, decimals: reading.decimals), at: mark.y)
@@ -223,6 +265,7 @@ struct FundGrowthChart: View {
             // One period's prices give way to the next's
             .id(period)
             .transition(.opacity)
+            }
             // The chart is read from the curve's own ground, not from the periods under it
             ground(geometry)
             periods
@@ -312,7 +355,8 @@ struct FundGrowthChart: View {
 
     /// 101:15011, 101:15926: the periods, each where the frames put it, with the ring round the chosen one
     private var periods: some View {
-        let middles: [CGFloat] = [9.5, 71, 130.5, 188, 247, 306.5]
+        // The card's first is a ring 40 across from the row's start (541:11309); elsewhere its word starts there
+        let middles: [CGFloat] = [style == .card ? 20 : 9.5, 71, 130.5, 188, 247, 306.5]
         return ZStack(alignment: .topLeading) {
             ForEach(Array(MutualFund.Period.allCases.enumerated()), id: \.element) { place, each in
                 Button {
@@ -320,13 +364,14 @@ struct FundGrowthChart: View {
                 } label: {
                     // Gap: Rg 15/21 at 7% tracking has no text style
                     GapText(each.rawValue, family: .walsheim, medium: false, size: 15, lineHeight: 21, trackingPercent: 7,
-                            color: each != period ? Self.periodInk : style == .sheet ? ColorScale.contentPrimary : ColorScale.contentOnColor)
+                            color: each != period ? Self.periodInk : style == .popUp ? ColorScale.contentOnColor : ColorScale.contentPrimary)
                         .fixedSize()
                         .frame(width: 40, height: 31)
                         .background {
                             if each == period {
-                                // A ring on the sheet (101:15015); in the card it is filled (101:15930)
-                                Surface(surface: style == .sheet ? nil : .surfaceInverse, shape: .capsule, border: .borderStrong, shadow: .none) { Color.clear }
+                                // A ring on the sheet and in the card (101:15015, 541:11309); in the pop-up it is
+                                // filled (101:15930)
+                                Surface(surface: style == .popUp ? .surfaceInverse : nil, shape: .capsule, border: .borderStrong, shadow: .none) { Color.clear }
                                     .matchedGeometryEffect(id: "ring", in: ring)
                             }
                         }
@@ -372,7 +417,7 @@ struct FundGain: View {
 
 /// The fund's growth as a line across its frame, each point as far up as its height says; closed, it takes in
 /// the ground under the line, for the wash
-private struct GrowthCurve: Shape {
+struct GrowthCurve: Shape {
     var heights: AnimatableSeries
     let closed: Bool
 
@@ -400,7 +445,7 @@ private struct GrowthCurve: Shape {
 
 /// A drag across the chart reads it. It begins only when the finger sets off sideways, so a drag up or down is
 /// left to the page.
-private struct ChartDrag: UIGestureRecognizerRepresentable {
+struct ChartDrag: UIGestureRecognizerRepresentable {
     let onMove: (CGPoint) -> Void
     let onEnd: () -> Void
 

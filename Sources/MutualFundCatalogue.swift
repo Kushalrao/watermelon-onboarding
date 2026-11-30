@@ -1,7 +1,7 @@
 import Foundation
 
 /// One scheme from the list of active mutual funds in India: 1,150 Direct plan, Growth option schemes with their
-/// classification, returns and NAV. It is the list that search and categorisation in the mutual funds pages are
+/// classification, returns and NAV (a fund's Regular plan is made from its Direct one, `regularPlan`). It is the list that search and categorisation in the mutual funds pages are
 /// to be built on.
 ///
 /// The list is a copy, in `Resources/mutual_funds.json`, of the owner's sheet "Active mutual funds in India —
@@ -25,11 +25,11 @@ struct ListedFund: Identifiable, Decodable, Hashable {
     /// "Large cap", "Mid cap", "Small cap", "Flexi cap (any)" …, "Not cap-specific", or "n/a" outside equity
     let capFocus: String
     /// Returns in percent; the three- and five-year ones are a year (CAGR). A fund younger than a period has none.
-    let oneYear: Double?
-    let threeYear: Double?
-    let fiveYear: Double?
+    private(set) var oneYear: Double?
+    private(set) var threeYear: Double?
+    private(set) var fiveYear: Double?
     /// A year since the fund began, in percent
-    let sinceInception: Double
+    private(set) var sinceInception: Double
     /// The fund house, as listed: "HDFC Mutual Fund"
     let amc: String
     /// When the Direct plan began, "yyyy-MM-dd"
@@ -38,6 +38,8 @@ struct ListedFund: Identifiable, Decodable, Hashable {
     /// The day the NAV is of, "yyyy-MM-dd"
     let navDate: String
     let isin: String?
+    /// It is the fund's Regular plan (`regularPlan`), not the Direct one the list has
+    private(set) var regular = false
 
     private enum CodingKeys: String, CodingKey {
         case id = "s", name = "n", listedName = "f", assetClass = "a", category = "c", capFocus = "m"
@@ -60,6 +62,29 @@ struct ListedFund: Identifiable, Decodable, Hashable {
         threeYear ?? oneYear ?? sinceInception
     }
 
+    /// The fund's Regular plan, the one sold through a distributor, whose commission its investors pay for each
+    /// year. The list has Direct plans only, so this is made from the Direct one: the same fund with every return
+    /// lower by what the plan costs more (`regularCost`). It keeps the Direct plan's scheme code, NAV and score.
+    /// Its figures are sample figures, not the Regular plan's real ones.
+    var regularPlan: ListedFund {
+        guard !regular else { return self }
+        var plan = self
+        plan.regular = true
+        plan.oneYear = oneYear.map { $0 - regularCost }
+        plan.threeYear = threeYear.map { $0 - regularCost }
+        plan.fiveYear = fiveYear.map { $0 - regularCost }
+        plan.sinceInception = sinceInception - regularCost
+        return plan
+    }
+
+    /// What the Regular plan costs more than the Direct one each year, in percentage points: 0.5 to 1.1, more for
+    /// equity than for debt as it is in the market, and the same for a fund every time. A sample figure.
+    var regularCost: Double {
+        let part = Double((UInt64(truncatingIfNeeded: id) &* 2_246_822_519) >> 12 % 1000) / 1000
+        let most = assetClass == "Debt" ? 0.5 : 1.1, least = assetClass == "Debt" ? 0.2 : 0.5
+        return ((least + (most - least) * part) * 100).rounded() / 100
+    }
+
     /// How it is classed, as a list row writes it: "Direct • Equity • Small cap"
     var kindLine: String {
         var words = category.replacingOccurrences(of: " Fund", with: "").split(separator: " ").map(String.init)
@@ -67,7 +92,7 @@ struct ListedFund: Identifiable, Decodable, Hashable {
         words = words.enumerated().map { place, word in
             word.count > 1 && word == word.uppercased() && word.contains(where: \.isLetter) ? word : place == 0 ? word.prefix(1).uppercased() + word.dropFirst().lowercased() : word.lowercased()
         }
-        return "Direct • \(assetClass) • \(words.joined(separator: " "))"
+        return "\(regular ? "Regular" : "Direct") • \(assetClass) • \(words.joined(separator: " "))"
     }
 
     /// How it has done beside the other funds of its SEBI category, from 1 to 5. It is made here from the list's
@@ -114,8 +139,18 @@ enum MutualFundCatalogue {
     /// The funds a typed search finds, best first. Every word typed must be found, in the name, the house or
     /// how the fund is classed ("hdfc small", "liquid", "flexi parag"). A name that starts with what was typed
     /// comes first, then a name with a word that does, then the rest; within each, the better three-year return.
+    ///
+    /// The list has Direct plans, and those are what is found. "regular" among the words (or its start, from
+    /// "reg") asks for Regular plans instead: the funds the other words find, each as its Regular plan
+    /// (`ListedFund.regularPlan`), and every fund where there are no other words. No fund in the list has a word
+    /// that starts so.
     static func search(_ text: String, limit: Int = 50) -> [ListedFund] {
-        let words = text.lowercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init)
+        let all = text.lowercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init)
+        let words = all.filter { !asksForRegular($0) }
+        guard words.count == all.count else {
+            let found = words.isEmpty ? ranked(funds) : search(words.joined(separator: " "), limit: limit)
+            return found.prefix(limit).map(\.regularPlan)
+        }
         guard !words.isEmpty else { return [] }
         let typed = words.joined(separator: " ")
         let found = funds.compactMap { fund -> (fund: ListedFund, rank: Int)? in
@@ -129,6 +164,11 @@ enum MutualFundCatalogue {
             .sorted { ($0.rank, -($0.fund.threeYear ?? -.infinity), $0.fund.name) < ($1.rank, -($1.fund.threeYear ?? -.infinity), $1.fund.name) }
             .prefix(limit)
             .map(\.fund)
+    }
+
+    /// A typed word that asks for Regular plans: "regular", or its start from three letters on
+    private static func asksForRegular(_ word: String) -> Bool {
+        word.count >= 3 && "regular".hasPrefix(word)
     }
 
     /// Funds in the order a category page lists them: the better three-year return first, then the funds too

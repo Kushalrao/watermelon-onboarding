@@ -1,9 +1,12 @@
 import SwiftUI
 
 /// Figma "iPhone 14 Plus - 559" (118:26118, file `sub7vIn6sMBlHb4SIWHyek`, which took the place of 101:17619):
-/// the mutual funds explore page, the homepage's second version as it now stands. A back button and a search
-/// field stay at the top; under them a row of three tabs ("All", chosen, "For you" and "Portfolio"), "Mutual
-/// funds" over a row of fund categories, a tinted card of funds ranked by performance, two plain lists, a list
+/// the mutual funds explore page, the homepage's second version as it now stands, with its top as "iPhone 14
+/// Plus - 560" (129:27417) has it. A back button and three tabs ("All", "Portfolio" and "For you") stay at the
+/// top. Under "All": the search field and, under it, the fund page's dial with what the advisory says of its
+/// ranks and ratings, on a ground of its own (445:8118, `FundsHomeHero`, which took the place of "Mutual funds"
+/// over the search field); then a row of fund categories, a tinted card of funds ranked
+/// by performance, two plain lists, a list
 /// under the cube heading, the categories again, and then "All mutual funds": the kinds of fund as chips over a
 /// card of funds. Each list has "FUND" and "3Y RETURNS" over its funds; a tap on the returns brings up the
 /// choices of stretch (118:26105), and the one picked is the stretch every list's returns are over. The
@@ -15,25 +18,40 @@ import SwiftUI
 /// It was drawn first as 47:6749, with "Explore Mutual Funds" as a title over the search field and a row of
 /// nine kinds of fund where the tabs are; the frame took those away.
 ///
-/// It is what a plain launch opens, and `-mf` opens it too; the first version (`MutualFundsHomeView`, with the
+/// `-mf` opens it (a plain launch opens the app under its tabs, `AppTabsView`); the first version (`MutualFundsHomeView`, with the
 /// fund houses' map) is kept behind `-mfHomeV1`. A tap on a fund in a row pushes that
-/// fund's page (`MutualFundDetailView`); `-mfFund` opens with the drawn fund's already up. The frame draws one
-/// state only: the tabs do not respond yet. A category card, a kind's chip or the
+/// fund's page (`MutualFundDetailView`); `-mfFund` opens with the drawn fund's already up. "Portfolio" puts the
+/// portfolio page in this one's place (137:28193, `MutualFundPortfolioView`; `-mfPortfolio` opens on it), and
+/// "All" brings this one back where it was left; "For you" has no page yet. A category card, a kind's chip or the
 /// ranked card's expand button pushes that category's page (`MutualFundCategoryView`), which lists the real funds
 /// of the kind.
 ///
-/// The search field searches the list of active funds (`MutualFundCatalogue.search`). A tap on it brings the
-/// keyboard up and puts search over the page, under the top bar: the kinds of fund to browse while nothing is
-/// typed, and then the funds found, best first, as the page's own rows. A tap on a fund opens its page, and on a
-/// kind its category's page. While search is up the back button is gone and the field runs the width of the
-/// page; the cross at its trailing end cancels the search and goes back to the page.
-/// No frame draws search in use, so how it looks is made here from the page's own parts.
+/// The search field searches the list of active funds (`MutualFundCatalogue.search`). A tap on it sends it up
+/// into the top bar, brings the keyboard up and puts search over the page, under the bar (161:7836): a card of
+/// funds, every fund in the list while nothing is typed and, once something is, the funds found for it, best
+/// first. A tap on a fund opens its page. While search is up the back button and the tabs are gone, the field is
+/// at the bar's leading edge, and a round button with a cross after it cancels the search and goes back to the
+/// page, the field to its place in it. The frame draws it with nothing typed;
+/// what it shows for something typed, and for nothing found, is made here from the same parts.
 ///
 /// The funds in its lists are real ones too, from the list of active funds (`MutualFundCatalogue`), where the
 /// frame has placeholders: each list is the top of its category by what the funds have returned a year over
 /// three years. The two small charts are as drawn, with the frame's one-month figures (the list has no
 /// one-month return), and each opens its real fund's page.
 struct MutualFundsHomeV2View: View {
+    /// Goes to the app's homepage, which this page is pushed over: the round home button beside the tabs
+    var onHome: () -> Void = {}
+    /// The foot's bar is being carried between this page and the app's tabs (`AppFootNav`): this page's own bar,
+    /// and its pill, are not drawn meanwhile
+    @Environment(\.footCarried) private var footCarried
+
+    /// `startsOn` is the tab that is up to begin with. Without it, "All", or "Portfolio" with `-mfPortfolio`
+    init(startsOn: Tab? = nil, onHome: @escaping () -> Void = {}) {
+        self.onHome = onHome
+        let held = ProcessInfo.processInfo.arguments.contains { ["-mfPortfolio", "-mfInvestment"].contains($0) }
+        _tab = State(initialValue: startsOn ?? (held ? .portfolio : .all))
+    }
+
     /// How a rating is coloured (57:8336, 57:8351, 57:8366)
     enum Tone {
         case lavender, yellow, green
@@ -63,7 +81,7 @@ struct MutualFundsHomeV2View: View {
         }
     }
 
-    /// The kinds of fund search offers to browse (47:7331, the row the page's first drawing had), each with its orb
+    /// The kinds of fund over "All mutual funds" (47:7331, the row the page's first drawing had), each with its orb
     static let kinds: [(title: String, orb: String)] = [
         ("Equity", "MFHome2ChipEquity"), ("Banking", "MFHome2ChipBanking"), ("Small cap", "MFHome2ChipSmallCap"),
         ("Debt", "MFHome2ChipDebt"), ("Real estate", "MFHome2ChipRealEstate"), ("Mid cap", "MFHome2ChipMidCap"),
@@ -72,6 +90,13 @@ struct MutualFundsHomeV2View: View {
 
     /// 118:26439: "All mutual funds", as the frame lists them: the eight small cap funds that have returned most
     static let all: [ListedFund] = Array(FundCategory.smallCap.funds.prefix(8))
+
+    /// Every other fund in the list, the better return first: what search lists after those eight while nothing
+    /// is typed (161:8639 draws the eight)
+    static let others: [ListedFund] = {
+        let listed = Set(all.map(\.id))
+        return MutualFundCatalogue.ranked(MutualFundCatalogue.funds.filter { !listed.contains($0.id) })
+    }()
 
     /// 57:8327: the ranked card's three funds: the small cap funds that have returned most a year over three
     /// years, which are the first three of the page its expand button opens
@@ -93,7 +118,8 @@ struct MutualFundsHomeV2View: View {
     ]
 
     private static let barShadow = Color.black.opacity(0.08) // Gap: black 8%, the top bar's shadow, is Shadow/1 at a stronger tint
-    private static let tabShadow = Color.black.opacity(0.07) // Gap: black 7%, the chosen tab's shadow, is unbound
+    private static let tabShadow = Color.black.opacity(0.07) // Gap: black 7%, the chosen tab's shadow and the search field's, is unbound
+    private static let promptInk = Color.black.opacity(0.5) // Gap: black 50%, the search field's word, is unbound
     private static let rankedInk = Color(hex: 0xA872B3) // Gap: accent-lavender/500 has no semantic token
     private static let rankedTop = Color(hex: 0xD0F7F4, opacity: 0.44) // Gap: #D0F7F4 44%, the top of the ranked card, is unbound
     private static let rankedFoot = Color(hex: 0xE7FCE4, opacity: 0.44) // Gap: #E7FCE4 44%, the foot of the ranked card, is unbound
@@ -103,12 +129,46 @@ struct MutualFundsHomeV2View: View {
     /// The fund whose page is pushed over this one; `-mfFund` opens with the drawn fund's already up
     @State private var openedFund: MutualFund? = ProcessInfo.processInfo.arguments.contains("-mfFund") ? .kotak : nil
 
+    /// The fund of the portfolio's whose investment details are pushed over this page; `-mfInvestment` opens with
+    /// the drawn fund's already up
+    @State private var openedHolding: MutualFundPortfolioView.Holding? = ProcessInfo.processInfo.arguments.contains("-mfInvestment") ? MutualFundPortfolioView.holdings[2] : nil
+
     /// The category whose page is pushed over this one, under the advisor's pill
     @State private var openedCategory: FundCategory?
     private static let push = Animation.spring(response: 0.45, dampingFraction: 0.92)
 
+    /// The page's tabs (129:27424), in the order the bar has them
+    enum Tab: String, CaseIterable, BarTab {
+        case all = "All", portfolio = "Portfolio", forYou = "For you"
+
+        var title: String { rawValue }
+
+        /// The frames have one grid before all three, in a row at the top. At the foot each has its own, an SF
+        /// Symbol, as the owner asked
+        var icon: BarTabIcon {
+            switch self {
+            case .all: .symbol("square.grid.2x2")
+            case .portfolio: .symbol("chart.pie")
+            case .forYou: .symbol("sparkles")
+            }
+        }
+    }
+
+    /// The tab that is up; `-mfPortfolio` opens on "Portfolio"
+    @State private var tab: Tab
+    /// The tabs are at the foot of the page, under the advisor's pill, while the page itself is up: a category's
+    /// page covers them, search puts them away, and the pill goes back down to its own place
+    private var tabsUp: Bool { openedCategory == nil && !searching }
+    /// How far above the foot of the screen the pill's top is over the tabs: the bar is 64 tall and 21 above the
+    /// foot, and the pill, 53 tall, is 9 above the bar (as under the app's own tabs, `AppTabsView`)
+    private static let pillRise: CGFloat = 147
+
     /// Search is up over the page
     @State private var searching = false
+    /// How far the page under "All" is scrolled, for the ground of its top
+    @State private var heroScroll = FundsHomeScroll()
+    /// The search field goes from its place in the page up into the bar, and back
+    @Namespace private var searchField
     /// The field widens over the back button, and narrows again, on this spring
     private static let searchSpring = Animation.spring(response: 0.35, dampingFraction: 0.85)
     /// What is typed into the search field
@@ -179,7 +239,7 @@ struct MutualFundsHomeV2View: View {
                 let top = screen.frame(in: .global).minY
                 let under = at.maxY - top + 6
                 // Clear of the advisor's pill at the foot
-                let fits = under + 57 < screen.size.height - 120
+                let fits = under + 57 < screen.size.height - 167
                 let rest = fits ? under : at.minY - top - 6 - 57
                 // Behind the words: as wide as they are, its trailing end at theirs, its middle on theirs
                 let small = min(1, at.width / 352)
@@ -222,6 +282,21 @@ struct MutualFundsHomeV2View: View {
         openedFund = .listed(fund)
     }
 
+    /// Brings a tab's page up. "For you" has no page yet, and stays as it is.
+    private func choose(_ chosen: Tab) {
+        guard chosen != tab, chosen != .forYou else { return }
+        Haptics.tabInner()
+        closePeriods()
+        withAnimation(FloatingTabBar<Tab>.slide) { tab = chosen }
+    }
+
+    /// A tap on the page's search field: search comes up, and its field in the bar takes the keyboard
+    private func beginSearch() {
+        guard !searching else { return }
+        Haptics.tap()
+        withAnimation(Self.searchSpring) { searching = true }
+    }
+
     private func endSearch() {
         guard searching else { return }
         Haptics.tap()
@@ -237,16 +312,29 @@ struct MutualFundsHomeV2View: View {
             ZStack {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 0) {
-                    tabs
-                        .padding(.leading, 17) // Gap: 17 from the screen's edge, no spacing token
-                        .padding(.top, 88) // Gap: the tabs start 89 under the status bar, 19 under the top bar; no spacing token
-                    // 118:26173
-                    categories("Mutual funds", across: 168)
-                        .padding(.top, 37) // Gap: 37 under the tabs, no spacing token
-                    // The sections are 47 apart
+                    // 445:8118: the page's top, which took the place of "Mutual funds" over the search field
+                    // (129:27473). The search field (437:7147) is first, 15 under the status bar and 15 from the
+                    // sides; it is in the bar while search is up
+                    // The field itself is in the bar over the page (`bar`), where it stays as the page scrolls
+                    // under it: this is its room
+                    Color.clear
+                        .frame(height: 57)
+                        .padding(.top, 14) // Gap: 15 under the status bar, 1 of it the line over the page; no spacing token
+                    // 437:7137 …: the dial, what is said of it, and "Learn more", down to the foot of the top's
+                    // ground, 24 under the pill
+                    FundsHomeHero()
+                        .padding(.top, 23.2) // Gap: 23.2 under the search field, no spacing token
+                        .padding(.bottom, 24) // Gap: 24 under the pill, no spacing token
+                    // 597:20929 (which took the place of the row of category cards, 129:27438): "Categories", six to
+                    // a grid, 15 from the screen's sides
+                    categoryGrid
+                        .padding(.horizontal, 15) // Gap: 15 from the screen's sides, no spacing token
+                        .padding(.top, SpacingScale.spaceXl)
+                    rankedCard
+                        .padding(.horizontal, SpacingScale.spaceMdLg)
+                        .padding(.top, 32) // Gap: 32 under the categories, no spacing token
+                    // The sections after it are 47 apart
                     Group {
-                        rankedCard
-                            .padding(.horizontal, SpacingScale.spaceMdLg)
                         list("Upcoming mid caps", Self.midCaps)
                             .padding(.horizontal, 17) // Gap: 17 from the screen's edges, no spacing token
                         list("New infrastructure funds", Self.infrastructure)
@@ -259,12 +347,37 @@ struct MutualFundsHomeV2View: View {
                     .padding(.top, SpacingScale.space6xl)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                // Room to scroll the last card clear of the advisor's pill
+                // Room to scroll the last card clear of the advisor's pill, and of the tabs under it
                 .padding(.bottom, SpacingScale.space10xl)
+                .padding(.bottom, SpacingScale.space6xl)
             }
-            .opacity(searching ? 0 : 1)
-            .allowsHitTesting(!searching)
-            .accessibilityHidden(searching)
+            // The top's ground goes up and down with the page
+            .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, down in
+                heroScroll.offset = down
+            }
+            // The search field stays at the top: the page goes out under it, gone by the field's foot, whatever
+            // ground is behind it there (the top's own moves with the page and is not cut)
+            .mask {
+                VStack(spacing: 0) {
+                    Color.clear.frame(height: 60)
+                    LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom) // Gap: a mask, not a colour. ds-lint-ignore: no_colour_literal
+                        .frame(height: 22)
+                    Color.black // Gap: a mask, not a colour
+                }
+            }
+            .opacity(searching || tab != .all ? 0 : 1)
+            .allowsHitTesting(!searching && tab == .all)
+            .accessibilityHidden(searching || tab != .all)
+            if tab == .portfolio {
+                // 137:28193: the page under "Portfolio", over the one under "All", which keeps its place
+                MutualFundPortfolioView(ground: Self.ground) { holding in
+                    guard openedHolding == nil else { return }
+                    withAnimation(Self.push) { openedHolding = holding }
+                }
+                // Its last fund scrolls clear of the tabs under the advisor's pill
+                .safeAreaPadding(.bottom, SpacingScale.space6xl)
+                .transition(.opacity)
+            }
             if searching {
                 search
                     .transition(.opacity)
@@ -277,20 +390,58 @@ struct MutualFundsHomeV2View: View {
                 withAnimation(Self.searchSpring) { searching = true }
             }
         }
-        // The frame has no fill of its own: white
-        .background(ColorScale.surfaceWidget.ignoresSafeArea())
+        // 437:7134: the ground of the page's top, under "All", behind the page and up under the status bar
+        .background(alignment: .top) {
+            FundsHomeHeroGround(scroll: heroScroll)
+                .opacity(searching || tab != .all ? 0 : 1)
+        }
+        // The frame under "All" has no fill of its own: white. The one under "Portfolio" is on the base surface.
+        .background(ground.ignoresSafeArea())
+        .overlay(alignment: .top) {
+            // No frame draws the page scrolled: the page fades out into its own ground as it goes up to where the
+            // bar is while search is up. (Search's card doesn't go up.)
+            VStack(spacing: 0) {
+                ground.frame(height: 68)
+                LinearGradient(colors: [ground, ground.opacity(0)], startPoint: .top, endPoint: .bottom)
+                    .frame(height: 20)
+            }
+            // Not under "All", whose page goes out under its search field by itself
+            .opacity(searching || tab == .all ? 0 : 1)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
         .overlay(alignment: .top) { bar }
         .overlay { periodLayer }
         .overlay {
-            // 47:6970: the page fades into a pale wash behind the pill, 125 up from the foot of the screen
+            // 47:6970: the page fades into a pale wash behind the pill, 125 up from the foot of the screen, and as
+            // much further up as the tabs put the pill
             VStack(spacing: 0) {
                 Spacer(minLength: 0)
                 LinearGradient(colors: [Self.footWash.opacity(0), Self.footWash], startPoint: .top, endPoint: .bottom)
-                    .frame(height: 125)
+                    .frame(height: 172)
             }
             .ignoresSafeArea(edges: .bottom)
             .allowsHitTesting(false)
         }
+        .overlay {
+            // The three tabs, at the foot of the page under the advisor's pill, where they were in a row beside
+            // the back button (129:27424): the app's own bar of tabs (`FloatingTabBar`), 21 in from the screen's
+            // sides and its foot. They go while search is up
+            // Before them, apart from them, is a round button as tall as the bar with a house on it, which goes
+            // back to the app's homepage (`FundsFootNav`)
+            VStack(spacing: 0) {
+                Spacer(minLength: 0)
+                FundsFootNav(tab: tab, choose: choose, onHome: onHome)
+                    .padding(.horizontal, SpacingScale.spaceXl)
+                    .padding(.bottom, SpacingScale.spaceXl)
+            }
+            .ignoresSafeArea(edges: .bottom)
+            .opacity(searching || footCarried ? 0 : 1)
+            .allowsHitTesting(!searching && !footCarried)
+            .accessibilityHidden(searching)
+            .transaction(value: footCarried) { $0.animation = nil }
+        }
+        .preference(key: FundsTabKey.self, value: tab)
         .overlay {
             // iOS push: a category's page comes in from the trailing edge, over this one and under the advisor's
             // pill, which stays where it is. Its funds open their pages as the homepage's do.
@@ -313,131 +464,157 @@ struct MutualFundsHomeV2View: View {
             }
         }
         // The advisor stays at the foot of the page; a fund's page is pushed over it, and the bar is carried across
-        .modifier(FundPush(fund: $openedFund))
+        .modifier(FundPush(fund: $openedFund, footRise: tabsUp ? Self.pillRise : 100, footInset: tabsUp ? SpacingScale.spaceXl : nil, footCarried: footCarried))
+        .overlay {
+            // 232:18617: what is held of a fund of the portfolio's, pushed in over the page and its foot, with a
+            // foot of its own
+            ZStack {
+                if let openedHolding {
+                    MutualFundInvestmentView(holding: openedHolding) {
+                        withAnimation(Self.push) { self.openedHolding = nil }
+                    }
+                    .transition(.move(edge: .trailing))
+                }
+            }
+        }
         .preferredColorScheme(.light)
     }
 
     // MARK: The top bar and the tabs
 
-    /// 101:18264: the bar that stays at the top as the page scrolls under it, 7 under the status bar: a round
-    /// back button, 50 across, and the search field. It has no ground of its own; its button and field cast its
-    /// shadow. The button does nothing yet: the page has nothing behind it to go back to. While search is up the
-    /// button is gone and the field runs the width of the page, with a cross at its trailing end that cancels the
-    /// search and goes back to the page.
+    /// The ground of the page under every tab, and of search: #FDFEFA, which the owner asked for (the frames have
+    /// white under "All" and the base surface under "Portfolio")
+    static let ground = Color(hex: 0xFDFEFA) // Gap: #FDFEFA has no semantic token
+    private var ground: Color { Self.ground }
+
+    /// 161:7838: the bar at the top while search is up: the search field, come up from the page, at the leading
+    /// edge, and after it a round button with a cross, which cancels the search and goes back to the page. Without
+    /// search, under "All", it has the search field as the page has it (437:7147), which stays there as the page
+    /// scrolls under it: the owner asked for it to stick. The frame 129:27419 has a round back button and the
+    /// three tabs there, and the owner asked for the tabs at the foot of the page (`FloatingTabBar`) and for the
+    /// button to go. The way back to the app is the home button beside the tabs.
     private var bar: some View {
-        HStack(spacing: 7) { // Gap: 7 from the button to the field, no spacing token
-            // 101:18265: the category pages' back button at 49.9 × 49. The drawing carries its own soft shadow,
-            // 262 × 261 around its 54 × 53.
-            if !searching {
-                Image("MFCatBack")
-                    .resizable()
-                    .frame(width: 262 * 49.9 / 54, height: 261 * 49 / 53)
-                    .offset(y: 4 * 49 / 53)
-                    .frame(width: 49.9, height: 49)
-                    .accessibilityLabel("Back")
-                    .accessibilityAddTraits(.isButton)
-                    .transition(.scale(scale: 0.6).combined(with: .opacity))
-            }
-            // 101:18267: the search field, 57 tall
-            Surface(surface: .surfaceWidget, shape: .capsule, border: .borderSubtle, shadow: .none) {
-                FundSearchField(prompt: "SEARCH MID CAP", text: $query, focused: $searchFocused, active: searching, onCancel: endSearch)
-                    .padding(.leading, 18.3) // Gap: 18.3 inside the field, no spacing token
-                    .padding(.trailing, SpacingScale.spaceXs)
-                    .frame(height: 57)
-                    // A tap anywhere in the field is a tap on what is typed
-                    .contentShape(Rectangle())
-                    .onTapGesture { searchFocused = true }
-            }
-            .shadow(color: Self.barShadow, radius: 25, x: 0, y: 4) // Gap: 0 4 50 at 8%, Shadow/1's shape at a stronger tint. ds-lint-ignore: no_raw_shadow
-        }
-        .padding(.leading, SpacingScale.spaceMdLg)
-        .padding(.trailing, SpacingScale.spaceMdLg)
-        .padding(.top, 11) // Gap: the field is 10 under the status bar, 3 inside the bar's 63; no spacing token
-    }
-
-    /// 109:20463: "All", chosen, in a black pill, then "For you" and "Portfolio", each after the grid
-    private var tabs: some View {
         HStack(spacing: 0) {
-            tab("All", chosen: true)
-            tab("For you", chosen: false)
-                .padding(.leading, SpacingScale.spaceMdLg)
-            tab("Portfolio", chosen: false)
-                .padding(.leading, SpacingScale.spaceSm)
-        }
-    }
-
-    private func tab(_ title: String, chosen: Bool) -> some View {
-        Stack(direction: .horizontal, gap: .spaceMd, alignment: .center) {
-            Image("MFExploreGrid")
-                .foregroundStyle(chosen ? ColorScale.contentOnColor : ColorScale.contentSecondary)
-                .accessibilityHidden(true)
-            DsText(title, variant: .h5, color: chosen ? .contentOnColor : .contentSecondary)
-                .fixedSize()
-        }
-        .padding(.horizontal, 11) // Gap: 11 inside the pill, no spacing token
-        .padding(.vertical, 6) // Gap: 6 above and below, no spacing token
-        .background {
-            if chosen {
-                Capsule()
-                    .fill(ColorScale.surfaceInverse)
-                    .shadow(color: Self.tabShadow, radius: 24.25, x: 0, y: 4) // Gap: 0 4 48.5 at 7%, not a Shadow style. ds-lint-ignore: no_raw_shadow
+            if searching {
+                // 101:18267: the search field, 57 tall
+                Surface(surface: .surfaceWidget, shape: .capsule, border: .borderSubtle, shadow: .none) {
+                    FundSearchField(prompt: "SEARCH MID CAP", text: $query, focused: $searchFocused)
+                        .padding(.leading, 18.3) // Gap: 18.3 inside the field, no spacing token
+                        .padding(.trailing, SpacingScale.spaceXs)
+                        .frame(height: 57)
+                        // A tap anywhere in the field is a tap on what is typed
+                        .contentShape(Rectangle())
+                        .onTapGesture { searchFocused = true }
+                }
+                .shadow(color: Self.barShadow, radius: 25, x: 0, y: 4) // Gap: 0 4 50 at 8%, Shadow/1's shape at a stronger tint. ds-lint-ignore: no_raw_shadow
+                .matchedGeometryEffect(id: "field", in: searchField)
+                .onAppear { searchFocused = true }
+                // 161:7839: the cross, on a round button 49.9 × 49 with Shadow/2
+                Button(action: endSearch) {
+                    Surface(surface: .surfaceWidget, shape: .capsule, border: .borderSubtle, shadow: .token(.shadow2)) {
+                        Image("MFExploreClose")
+                            .frame(width: 49.9, height: 49)
+                    }
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Cancel search")
+                .padding(.leading, 7) // Gap: 7 from the field to the button, no spacing token
+                .padding(.trailing, SpacingScale.spaceMdLg)
+                .transition(.scale(scale: 0.6).combined(with: .opacity))
+            } else if tab == .all {
+                // 437:7147: the field as it is on the page, 15 from the screen's sides and 15 under the status
+                // bar. It stays here as the page scrolls under it, and a tap brings search up
+                searchEntry
+                    .matchedGeometryEffect(id: "field", in: searchField)
+                    .padding(.trailing, 15) // Gap: 15 from the screen's trailing side, no spacing token
+            } else {
+                Spacer(minLength: 0)
             }
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(chosen ? .isSelected : [])
+        // The field's height
+        .frame(height: 57)
+        .padding(.leading, searching ? SpacingScale.spaceMdLg : 15) // Gap: 15 from the screen's leading side, no spacing token
+        .padding(.top, searching ? 11 : 15) // Gap: 10 under the status bar while search is up, 3 inside the bar's 63, and 15 on the page; no spacing token
+    }
+
+    /// 437:7147 (129:28190 before it): the search field as it is in the page, 57 tall: the glass and "SEARCH MID
+    /// CAP". A tap brings search up, and the field goes up into the bar.
+    private var searchEntry: some View {
+        Surface(surface: .surfaceWidget, shape: .capsule, border: .borderSubtle, shadow: .none) {
+            Stack(direction: .horizontal, gap: .spaceMd, alignment: .center) {
+                Image("MFHome2Search")
+                    .accessibilityHidden(true)
+                // Gap: Md 15/21 at 5% tracking, in capitals, has no text style
+                GapText("SEARCH MID CAP", family: .walsheim, medium: true, size: 15, lineHeight: 21, trackingPercent: 5, color: Self.promptInk)
+                    .fixedSize()
+                Spacer(minLength: 0)
+            }
+            .padding(.leading, 18) // Gap: 18 inside the field, no spacing token
+            .frame(height: 57)
+        }
+        .shadow(color: Self.tabShadow, radius: 24.25, x: 0, y: 4) // Gap: 0 4 48.5 at 7%, not a Shadow style. ds-lint-ignore: no_raw_shadow
+        .contentShape(Capsule())
+        .onTapGesture(perform: beginSearch)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Search mutual funds")
+        .accessibilityAddTraits(.isSearchField)
     }
 
     // MARK: Search
 
-    /// Search, over the page and under the top bar: the kinds of fund to browse while nothing is typed, then the
-    /// funds the list finds for what is typed, best first, as the page's own rows. A drag on it puts the keyboard
-    /// away. No frame draws it.
+    /// Search, over the page and under the top bar (161:7836): the funds in the widget card, as "All mutual
+    /// funds" has them. With nothing typed it is every fund in the list: the page's own eight first, as the frame
+    /// draws them, then the rest, the better return first. With something typed it is the funds the list finds
+    /// for it, best first. The card keeps its place under the top bar and the funds scroll inside it
+    /// (`FundSearchCard`); a drag on them puts the keyboard away.
     private var search: some View {
         let typed = query.trimmingCharacters(in: .whitespaces)
-        let found = typed.isEmpty ? [] : MutualFundCatalogue.search(typed, limit: 50)
-        return ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 0) {
-                if typed.isEmpty {
-                    title("Browse by kind")
-                        .padding(.horizontal, 17) // Gap: 17 from the screen's edges, no spacing token
-                    browse
-                        .padding(.top, SpacingScale.spaceXl)
-                } else if found.isEmpty {
+        let found = typed.isEmpty ? ordered(Self.all) + Self.others : MutualFundCatalogue.search(typed, limit: 50)
+        // (the frame's "Highest 3Y return" is on the first of them all; among the funds found it isn't said)
+        let leader = typed.isEmpty ? found.first.flatMap { $0.returned(over: period) == nil ? nil : $0.id } : nil
+        return Group {
+            if found.isEmpty {
+                // No frame draws this
+                VStack(alignment: .leading, spacing: 0) {
                     title("No funds found")
                     // Gap: P4 on the 21 pt line this file gives it (the token's line is 23)
                     GapText("Nothing in the list of active funds matches “\(typed)”. Try a fund house, or a kind such as small cap or liquid.", family: .walsheim, medium: false, size: 15, lineHeight: 21, color: ColorScale.contentTertiary)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, SpacingScale.spaceMd)
-                } else {
-                    // Gap: P5 on the 19 pt line this file gives it (the token's line is 21)
-                    GapText(found.count == 50 ? "The first 50 funds found" : found.count == 1 ? "1 fund found" : "\(found.count) funds found", family: .walsheim, medium: false, size: 13, lineHeight: 19, color: ColorScale.contentTertiary)
-                        .fixedSize()
-                    rows(found)
-                        .padding(.top, SpacingScale.spaceXl)
                 }
+                .padding(.horizontal, 17) // Gap: 17 from the screen's edges, no spacing token
+                .padding(.top, 93) // Gap: 30 under the top bar, no spacing token
+            } else {
+                // 161:8639
+                FundSearchCard { fundRows(found, leader: leader) }
+                    .padding(.horizontal, SpacingScale.spaceMdLg)
+                    .padding(.top, 86) // Gap: the card starts 87 under the status bar, 20 under the field; no spacing token
             }
-            .padding(.horizontal, typed.isEmpty ? 0 : 17) // Gap: 17 from the screen's edges, no spacing token
-            .padding(.top, 93) // Gap: 30 under the top bar, no spacing token
-            .frame(maxWidth: .infinity, alignment: .leading)
-            // Room to scroll the last fund clear of the advisor's pill
-            .padding(.bottom, SpacingScale.space10xl)
         }
-        .scrollDismissesKeyboard(.immediately)
-        .background(ColorScale.surfaceWidget)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Self.ground)
     }
 
-    /// The kinds of fund, as many to a row as fit; a tap opens the kind's page
-    private var browse: some View {
-        FlowRows(spacing: SpacingScale.spaceMd) {
-            ForEach(Self.kinds, id: \.title) { kind in
-                FundKindChip(title: kind.title, orb: kind.orb)
-                    .onTapGesture {
-                        searchFocused = false
-                        open(FundCategory.named(kind.title))
-                    }
+    /// 118:26439, 161:8639: funds in the widget card with its designed shadow
+    private func fundCard(_ funds: [ListedFund], leader: Int?) -> some View {
+        Surface(surface: .surfaceWidget, radius: .radius23) {
+            fundRows(funds, leader: leader)
+        }
+    }
+
+    /// A card's funds, 41 apart, each with its return to two decimals; `leader` is the one that says it has
+    /// returned most over the chosen stretch
+    private func fundRows(_ funds: [ListedFund], leader: Int?) -> some View {
+        LazyVStack(spacing: 41) { // Gap: 41 between the rows, no spacing token
+            ForEach(funds) { fund in
+                MutualFundRow(fund, over: period, decimals: 2, badge: fund.id == leader ? "Highest \(period.rawValue) return" : nil) {
+                    open(fund)
+                }
             }
         }
-        .padding(.horizontal, SpacingScale.spaceLg)
+        .padding(.horizontal, 17) // Gap: 17 inside the card, no spacing token
+        .padding(.top, 24) // Gap: 24 over the first fund, no spacing token
+        .padding(.bottom, 28) // Gap: 28 under the last, no spacing token
     }
 
     // MARK: Lists
@@ -583,20 +760,9 @@ struct MutualFundsHomeV2View: View {
             }
             .padding(.horizontal, 17) // Gap: 17 from the screen's edges, no spacing token
             .padding(.top, SpacingScale.spaceLg)
-            // 118:26439: the funds, in the widget card with its designed shadow
-            Surface(surface: .surfaceWidget, radius: .radius23) {
-                VStack(spacing: 41) { // Gap: 41 between the rows, no spacing token
-                    ForEach(funds) { fund in
-                        MutualFundRow(fund, over: period, decimals: 2, badge: fund.id == leader ? "Highest \(period.rawValue) return" : nil) {
-                            open(fund)
-                        }
-                    }
-                }
-                .padding(.horizontal, 17) // Gap: 17 inside the card, no spacing token
-                .padding(.top, 24) // Gap: 24 over the first fund, no spacing token
-                .padding(.bottom, 28) // Gap: 28 under the last, no spacing token
-            }
-            .padding(.horizontal, SpacingScale.spaceMdLg)
+            // 118:26439
+            fundCard(funds, leader: leader)
+                .padding(.horizontal, SpacingScale.spaceMdLg)
             .padding(.top, SpacingScale.spaceLg)
         }
     }
@@ -613,6 +779,13 @@ struct MutualFundsHomeV2View: View {
                 .frame(height: 35)
                 .accessibilityAddTraits(.isHeader)
                 .padding(.leading, 17) // Gap: 17 from the screen's edge, no spacing token
+            categoryCards(across: across)
+        }
+    }
+
+    /// 129:27438: the row of category cards on its own, as it is under the search field at the top of the page
+    private func categoryCards(across: CGFloat) -> some View {
+        Group {
             ScrollView(.horizontal, showsIndicators: false) {
                 Stack(direction: .horizontal, gap: .spaceMdLg) {
                     ForEach(Array(Self.categories.enumerated()), id: \.offset) { _, category in
@@ -639,6 +812,95 @@ struct MutualFundsHomeV2View: View {
                     }
                 }
                 .padding(.horizontal, 17) // Gap: 17 from the screen's edges, no spacing token
+            }
+        }
+    }
+
+
+    /// 597:20929: "Categories" over a grid of six, three to a row, 13 apart across and 15 down: a white tile
+    /// 109 tall with a fine edge, its drawing at the top and its name under it. Each opens its kind's page;
+    /// "View all" opens every fund in the list
+    static let gridCategories: [(title: String, art: String, across: CGFloat)] = [
+        ("Equity funds", "MFExploreCatEquity", 40.997), ("Debt funds", "MFExploreCatDebt", 52.879), ("Hybrid funds", "MFExploreCatHybrid", 56.755),
+        ("Index funds", "MFExploreCatIndex", 62.177), ("ELSS", "MFExploreCatELSS", 47.349), ("View all", "MFExploreCatAll", 53.003),
+    ]
+
+    private var categoryGrid: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            // 541:10712. Gap: Outfit Medium 23/29 in the frame, which the app does not have; GT Walsheim Medium
+            // 23/29 here (H4's line is 35)
+            GapText("Categories", family: .walsheim, medium: true, size: 23, lineHeight: 29, color: ColorScale.contentPrimary)
+                .fixedSize()
+                .padding(.leading, 2) // Gap: the title is 2 further in than the tiles, no spacing token
+                .accessibilityAddTraits(.isHeader)
+            Grid(horizontalSpacing: 13, verticalSpacing: 15) { // Gap: 13 across and 15 down between the tiles, no spacing token
+                ForEach(0..<2, id: \.self) { row in
+                    GridRow {
+                        ForEach(0..<3, id: \.self) { column in
+                            categoryTile(Self.gridCategories[row * 3 + column])
+                        }
+                    }
+                }
+            }
+            .padding(.top, 19) // Gap: the tiles start 48 down, 19 under the title; no spacing token
+        }
+    }
+
+    /// 541:9743: a tile. Gap: #FEFEFE in the frame; the widget surface here
+    private func categoryTile(_ category: (title: String, art: String, across: CGFloat)) -> some View {
+        Button {
+            open(FundCategory.named(category.title))
+        } label: {
+            Surface(surface: .surfaceWidget, radius: .radius15, border: .borderSubtle, shadow: .none) {
+                VStack(spacing: 0) {
+                    Image(category.art)
+                        .frame(width: category.across, height: 54)
+                        .padding(.top, SpacingScale.spaceXs)
+                        .accessibilityHidden(true)
+                    Spacer(minLength: 0)
+                    // Gap: P4 on its 21 pt line (the token's line is 23), in the unbound #212121; the frame's is
+                    // in Outfit
+                    GapText(category.title, family: .walsheim, medium: false, size: 15, lineHeight: 21, color: Self.tileInk)
+                        .fixedSize()
+                        .padding(.bottom, SpacingScale.spaceXs)
+                }
+                .frame(maxWidth: .infinity)
+                .frame(height: 109)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(category.title)
+    }
+
+    private static let tileInk = Color(hex: 0x212121) // Gap: #212121, a tile's name, is unbound
+}
+
+/// Search's card of funds on the explore page (161:8639): the widget card, in the room it's given, with the funds
+/// scrolling inside it. It keeps its place and its rounded top as they go up under it. A few funds, and it is
+/// only as tall as they are; more than there's room for, and it runs on past the foot of that room, as the frame
+/// has it run off the foot of the screen, the last of them scrolling clear of the advisor's pill.
+private struct FundSearchCard<Funds: View>: View {
+    @ViewBuilder let funds: () -> Funds
+
+    /// How tall the funds are, as far as it matters: past this they don't fit any screen. (A long list's height is
+    /// a guess that changes as it's scrolled; this keeps that from redrawing the card.)
+    private static var most: CGFloat { 2000 }
+    @State private var tall = FundSearchCard.most
+
+    var body: some View {
+        GeometryReader { room in
+            let fits = tall < room.size.height
+            Surface(surface: .surfaceWidget, radius: .radius23) {
+                ScrollView(showsIndicators: false) {
+                    funds()
+                        .onGeometryChange(for: CGFloat.self) { min($0.size.height, Self.most) } action: { tall = $0 }
+                }
+                .contentMargins(.bottom, fits ? 0 : SpacingScale.space10xl, for: .scrollContent)
+                .scrollBounceBehavior(.basedOnSize)
+                .scrollDismissesKeyboard(.immediately)
+                // 24 past the foot: its lower corners are never seen
+                .frame(height: fits ? tall : room.size.height + 24)
             }
         }
     }
@@ -686,14 +948,17 @@ extension MutualFundRow {
     /// its score among its category's funds as the figure and dots
     /// The return is written to one decimal, as the explore page has it, or to two, as a category's page does
     /// over the stretch asked for; a fund that hasn't run that long has a dash
-    init(_ fund: ListedFund, over period: FundPeriod = .threeYears, decimals: Int = 1, badge: String? = nil, onTap: @escaping () -> Void) {
+    /// `holdable`: the row can be held to lift it out with questions, and swiped to the right to send it to the
+    /// advisor, as a card of a fund's page can (`askable`); off for the lifted copy itself
+    init(_ fund: ListedFund, over period: FundPeriod = .threeYears, decimals: Int = 1, badge: String? = nil, holdable: Bool = true, onTap: @escaping () -> Void) {
         let returned = fund.returned(over: period)
         self.init(
             name: fund.name, logo: fund.logo ?? "", house: fund.house,
             returned: returned.map { String(format: "%.\(decimals)f%%", $0) } ?? "–", up: (returned ?? 0) >= 0,
             rating: String(format: "%.1f", fund.score), filled: Int(fund.score.rounded()),
             tone: MutualFundsHomeV2View.Tone(score: fund.score),
-            kind: fund.kindLine, badge: badge, widest: decimals > 1 ? "49." + String(repeating: "5", count: decimals) + "%" : "49.5%", onTap: onTap
+            kind: fund.kindLine, badge: badge, widest: decimals > 1 ? "49." + String(repeating: "5", count: decimals) + "%" : "49.5%",
+            context: holdable ? .listed(fund) : nil, onTap: onTap
         )
     }
 }
@@ -721,6 +986,8 @@ struct MutualFundRow: View {
     var badge: String? = nil
     /// The widest return the row keeps room for: "49.5%" to one decimal, "49.55%" to two
     var widest = "49.5%"
+    /// What the row is to the advisor, when it can be held and swiped (a fund of the catalogue's)
+    var context: FundContext? = nil
     let onTap: () -> Void
 
     private static let upInk = Color(hex: 0x3FD519) // Gap: utility-green/400 has no semantic token
@@ -774,6 +1041,27 @@ struct MutualFundRow: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(name), \(badge.map { $0 + ", " } ?? "")\(returned), rated \(rating) of 5, \(kind)")
         .accessibilityAddTraits(.isButton)
+        // Our usual: hold to lift it out with questions, swipe it right to ask the advisor about it
+        .modifier(Holdable(context: context))
+    }
+}
+
+/// A fund row's hold and swipe, where it has a context. They take hold of the row with a margin round it, so
+/// that what is lifted (`FundContext.listed`'s card) is the row on a card a little bigger than it; the margin is
+/// taken back again, so the row lies in its list as it did.
+private struct Holdable: ViewModifier {
+    let context: FundContext?
+
+    func body(content: Content) -> some View {
+        if let context {
+            content
+                .padding(SpacingScale.spaceLg)
+                .contentShape(Rectangle())
+                .askable(context)
+                .padding(-SpacingScale.spaceLg)
+        } else {
+            content
+        }
     }
 }
 

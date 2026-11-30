@@ -15,12 +15,225 @@ this file does not repeat it.
   work is on the branch `mutual-funds`, which sits on top of `main` and has its own pull request into it. The
   branch was called `demo` until 2026-11-23; PR #1, the onboarding's, was closed when it was renamed, with its
   commits already on `main`. Commit and push only when the owner asks.
-- A plain launch (no flags) opens the mutual funds homepage, second version (`Sources/MutualFundsHomeV2.swift`,
-  Figma `sub7vIn6sMBlHb4SIWHyek` node 118:26118, which took the place of 101:17619 and 47:6749: a back button and search field at the top, three tabs, "Mutual funds" over the category cards, the ranked card and lists with "FUND / 3Y RETURNS" over each, and "All mutual funds" at the end: kind chips that open the kind's page, over a card of the top eight small cap funds). A tap on "3Y RETURNS" brings up the stretch picker (node 118:26105, `FundPeriodPicker`); the pick applies to every list on the page. The catalogue has no 1M or 6M returns: those two are sample figures (`ListedFund.returned(over:)`). Search is built in place (`Sources/MutualFundSearch.swift`): the explore page's field searches all 1,150 funds over the page, and a category page's field narrows its own list; no frame draws search in use. The first version (`Sources/MutualFundsHome.swift`, node 10:4545
+- A plain launch (no flags) opens the area last worked on, which the owner asked for because they open the app on
+  a phone: `MutualFundsPrototypeApp.plainArea`, the mutual funds homepage for now (set it to `.tabs` when the tabs or
+  the chat, which a tap on the advisor's pill there opens, are worked on again).
+- `-tabs` opens the app under its three tabs (`Sources/AppTabs.swift`, `AppTabsView`, hosted by
+  `RootView`): Homepage (`HomeV5View`, where under the tabs the advisor's actions have the pinned widgets' place:
+  `Sources/HomeAdvisory.swift`, three sample cards after the action cards in Apple's Health app, which the owner
+  sent as a screenshot; each has a picture, a title, a line, a button that does nothing yet and a cross that puts
+  it away; the first, "Portfolio analysis in progress", has a bar in the button's place, at a sample 64%), Portfolio (`Sources/AppPortfolio.swift`,
+  which no frame draws: a card each for "Mutual funds" and "Fixed deposits", with those pages' own figures, which
+  push the mutual funds' homepage on its "Portfolio" tab, or the fixed deposits' page on "Your deposits", in over
+  the app), Chats (`HomeView`, the Chats page with its chats alone: the owner asked for the quick-access circles to be left out there). The profile was a fourth tab; the owner asked for it at the homepage's top right instead: a
+  round button with the user's first letter (`ProfileButton`) pushes the profile in over the tabs (a placeholder:
+  no frame draws it yet). The bar (`AppTabBar`) is after the one in Meta's Muse app, which no
+  frame of ours draws: a white capsule floating 21 in from the sides and the foot, the chosen tab in white on a
+  black capsule that slides to the next one chosen; the owner asked for names under the icons (SF Symbols) and
+  for the black. The advisor's pill ("Ask your advisor", `advisorBar(pillRise:pillInset:)`) is over the bar on
+  every tab, between the bar's edges. A tap on it there (and only there: on the pages under the tabs' own it brings
+  up the composer, as it did) opens the chat window out of the pill, as a new chat: nothing in it, "New chat" in
+  its header, the field being typed in; once something is sent in it, it is named after that first message
+  (`ChatMessage.chatName`: its first words, up to four and 22 letters), the name coming in place of "New chat". The chat window (`Sources/ChatExperience.swift`, Figma
+  `JhfhiW0p34yxOi0tseCiNE` node 10:655) has the header 10:946 (`Sources/ChatHeader.swift`: back, and a pill with
+  the advisor's picture, the chat's name and, at its trailing end, squares that stand for the chat's widgets
+  so far, which no frame draws: none until the agent sends a widget, then one more with every widget, of one more
+  colour (`ChatHeader.squareHues`: the frame's two, then four of ours, and round again) and lying a little
+  differently on the pile (`ChatHeader.lie`), turning as it lands; a tap on them opens the widgets so far out of
+  them one by one, each sooner after the one before (`ChatExperienceView.arrivalWait`), one under another over
+  the blurred chat and under the header, which stays; opened, a widget is as wide as the screen but for 16 at
+  each side and on white (`ChatWidgetPlace`, which the widgets read; the returns widget's chart and stretches
+  spread to it); a round cross at the foot, in the middle, closes them into the squares again together, as does
+  a tap between the widgets, on the squares' place or on back), the input field of node 144:1027
+  (`Sources/ChatInputField.swift`: `ChatInputLayout` draws any of the component's fifteen states,
+  `ChatInputField` is the live one, and `-chatField` opens `ChatInputStates`, all fifteen as the frame has them),
+  one pill 348 across in place of the field and the mic beside it: its words go over lines up to six
+  (`ChatFieldEditor`, a UIKit text view, which also keeps the keyboard up when a message is sent, since
+  SwiftUI's lets go on return) until the answer's widget comes, when the keyboard goes down unless another
+  answer is on its way or the next message is being typed; its trailing end is the voice mark, the send arrow
+  once something is typed, or a stop while the agent is at work, which lets go whatever it was to send
+  (`stopAnswering`); a tap on the voice mark says "Hold to record", and held it records (time, a moving waveform,
+  "Slide to cancel", which a slide of 90 to the leading side does) until let go, when the recording is ready
+  with a bin, a play that does nothing yet, its length and the arrow, and is sent as words ("Voice message ·
+  0:07"), no frame drawing one once sent; the plus attaches the frames' own picture, file and picture, one at a
+  tap and three at most, there being no picker drawn, and what is attached is not shown once sent; a widget
+  swiped to reply to is in the field as its context card (`ChatWidget.context`), where a message's words
+  replied to are still quoted over it; the finger on the trailing end is followed from the window
+  (`PressCatcher`, `\.chatFieldLive`), since SwiftUI drops a gesture when the field redraws to record; the
+  "Agent entrypoint" state is drawn but the tabs' own pill is not yet it; a swipe to the right on any message (mine, the advisor's, the widget) replies to it: it is quoted
+  over the field, and the sent message carries it at its top as context (`Sources/ChatReply.swift`, which no
+  frame draws); a tap on that quote scrolls back to the message quoted, which pops slightly once in view; every answer of the agent's followed, for now, by a widget, each in its turn (`ChatWidget.inTurn` in
+  `Sources/ChatWidgets.swift`): a fund's NAV with its year's high and low (node 34:578, `FundNavWidget`, HDFC Mid
+  Cap Fund), the top funds of a kind ranked by score (34:732, `TopFundsWidget`: place, logo, name, return, score
+  with a dot for every two of it, kind), what the top funds returned as bars (34:787, `TopFundReturnsWidget`: each
+  bar its share of the most returned, which is 186 tall and green, the others outlines), then the fund widget of
+  node 20:1425 (`Sources/FundReturnsWidget.swift`: Parag Parikh Flexi Cap Fund, its year the frame's own line, the
+  other stretches samples). All are 299 across, hold the frames' own funds and figures, do nothing on a tap but
+  the last one's stretches, and are set in GT Walsheim where the frames have Inter; the agent's bubbles on #F5F5F2
+  (`ChatBubble(pale:)`; the onboardings keep theirs) and the field 23 over the home indicator; it makes way for
+  the keyboard itself, since `RootView` doesn't move for it. Under the tabs the home pages don't draw their own bar (`HomeNavBar`,
+  `\.underAppTabs`), so the chat that grew out of its icon and the market-mood dial have no way in there; a
+  `-home…` flag opens a home page as it was. `-tab portfolio` (or `chats`) opens on that tab.
+- The mutual funds homepage's three tabs ("All", "Portfolio", "For you") are at its foot, under the advisor's
+  pill, in the app's own bar of tabs (`FloatingTabBar`, each with an SF Symbol), where the frame 129:27417 has them
+  in a row beside the back button: the owner asked for both. The pill is over the bar (`FundPush(footRise:
+  footInset:)`, which the carried foot `MutualFundFoot` starts from); a category's page covers the bar and search
+  puts it away, and the pill then goes back down to its own place. Every fund's row in it (the lists, search, the
+  category pages) can be held to lift it out with questions and swiped right to send it to the advisor as
+  context, as the fund page's cards can (`FundContext.listed`). Its ground, under every tab and under
+  search, is #FDFEFA (`MutualFundsHomeV2View.ground`), which the owner asked for. Before the bar, apart from it, is a round
+  home button, which the owner asked for: it goes to the app's homepage. The frame's back button at the top is
+  gone, which the owner asked for too; the header is otherwise as it was. The mutual funds' homepage and the fixed deposits' page are pushed over the
+  app (`AppRoot` in `MutualFundsPrototypeApp.swift`) from the app's Portfolio tab. The foot does not come in with
+  the mutual funds' page, which the owner asked for: the pill stays, the app's bar of tabs draws in a little to
+  its middle and fades, and the mutual funds' comes out of the middle and grows to its size with a slight give
+  (`Sources/AppFootNav.swift`; from 90% of its size, which the owner asked to be quiet: a third was too evident);
+  back to the homepage is the same the other way. While they change the pages' own bars and pills are not drawn
+  (`\.footCarried`).
+- `-mf` (or any `-mf…` flag) opens the mutual funds homepage, second version (`Sources/MutualFundsHomeV2.swift`,
+  Figma `sub7vIn6sMBlHb4SIWHyek` node 118:26118, which took the place of 101:17619 and 47:6749, with its top as node 129:27417 has it: a back button and the three tabs ("All", "Portfolio", "For you") stay at the top, and under them "Mutual funds", the search field, the category cards, the ranked card and lists with "FUND / 3Y RETURNS" over each, and "All mutual funds" at the end: kind chips that open the kind's page, over a card of the top eight small cap funds). A tap on "3Y RETURNS" brings up the stretch picker (node 118:26105, `FundPeriodPicker`); the pick applies to every list on the page. The catalogue has no 1M or 6M returns: those two are sample figures (`ListedFund.returned(over:)`). Search is built in place (`Sources/MutualFundSearch.swift`): the explore page's field puts a card of funds over the page (node 161:7836; the card stays put and the funds scroll inside it, `FundSearchCard`): all 1,150 while nothing is typed (the page's eight first, as drawn), then the funds found for what is typed, with a round cross button after the field to cancel; a category page's field narrows its own list, which no frame draws. The list has Direct plans only; "regular" among the words typed (or its start, from "reg") finds the same funds as their Regular plans (`ListedFund.regularPlan`: sample figures, each return lower by a sample yearly cost). A Regular plan's page (node 188:13171, `Sources/MutualFundRegular.swift`) writes "- Regular Plan" after the name; once the page is in, "Regular" is painted red from its leading end, and halfway through that the card 188:13572 ("Regular fund costs more") comes out of the middle of the word's foot on the pop-ups' springs. Its cross sends it back into the word; "View Direct Fund" pushes the Direct plan's page in over the Regular one (`FundPush`), and back from it is the Regular page again. "Portfolio" brings up the portfolio page in the explore page's place (node 137:28193, `Sources/MutualFundPortfolio.swift`; `-mfPortfolio` opens on it): what is held as a chart and three figures, then the funds held, every figure the frame's own. Its chart is drawn from the frame's own two lines (`Sources/MutualFundPortfolioHistory.swift`): a stretch (1M to All) shows the end of that history, six years long, and a drag across the chart reads it; under "All" the figure at its top is the frame's, under the others it is worked out from the chart. A tap on a fund held pushes its investment details in over the page and its foot (node 232:18617, `Sources/MutualFundInvestment.swift`; `-mfInvestment` opens on it), with the fund's own figures: what its row says it is worth, and from how that has moved what was put in and the gain (a sample). The chips and "RETURNS" do not respond yet, nor does anything on the investment page but its back button, and "For you" has no page. A tap on the explore page's search field sends the field up into the bar, where it takes the tabs' place while search is up. The first version (`Sources/MutualFundsHome.swift`, node 10:4545
+  The first time the explore page is up, the introduction is over it and its foot (`Sources/MutualFundsIntro.swift`,
+  shown by the app's root, `fundsIntro`; nodes 494:7284, 541:19033, 541:19881): one card with the top of a phone
+  drawn in it, three pop-ups by "Next". First a list of five funds (the best large cap fund by score, then four
+  of other kinds, the same every time), each fund's rating popping in after the last once the card is in; then
+  the list zooms into the first fund, whose dial comes out of its logo with its rank; then the dial's score
+  comes in. The frames draw the second with the score and the third without: the owner asked for the rank first
+  and the score after. A fourth "Next" takes it away for the rest of the launch.
+  Under the top, "Categories" is node 597:20929 (`categoryGrid`, which took the place of the row of category
+  cards): six white tiles three to a row, each a drawing over a name. Equity, Debt and Hybrid open their pages;
+  Index funds, ELSS and View all open three kinds added for it (`FundCategory.index`, `.elss`, `.all`). The list
+  of funds has only one index fund, so that page has one.
+  The top of the page under "All" is node 445:8118 (`Sources/MutualFundsHomeHero.swift`), which took the place
+  of "Mutual funds" over the search field: the search field first, 15 under the status bar (it is in the bar over the page, `bar`, and stays there as the page scrolls: the page fades out under it by a mask on its scroll view), then the fund
+  page's dial as a picture (`FundDial.Still`, rank 1 and score 3.7, nine tenths of its size, with nothing to tap
+  or turn), "SEBI Registered Wealth Advisors", "Mutual Fund Ranks & Ratings are vetted by wealth advisors" and a
+  black pill, "Learn more", which does nothing yet. Its ground (`FundsHomeHeroGround`: #FFEEE5 with a blurred
+  grey block) is drawn behind the page from the status bar's foot, up under the status bar, and goes with the
+  page's scroll (`FundsHomeScroll`).
   with sections 15:6246, 15:6247 and 15:6248 and the fund houses' map 15:6337 in
   `Sources/MutualFundsHouseMap.swift`) is behind `-mfHomeV1`. A fund opens `Sources/MutualFundDetail.swift`,
   which has two layouts: the card one (node 101:15915) is what opens, and the sheet one (node 101:15002) is behind
-  `-mfFundV2`. The first version (node 37:3821) was replaced and is only in git. Its cards are widgets:
+  `-mfFundV2`. The card page's top follows node 433:4867: the fund house over the name (its logo on a tile, and
+  its name in the tertiary ink), the name (Outfit SemiBold 35/39 in the frame, GT Walsheim Medium here), then the
+  fund's rank and score on a watch's dial (node 433:5154, which took the place of the badge of discs, 379:19118;
+  `FundRankBadge` and `FundDial` in `Sources/MutualFundRankBadge.swift`), "by advisory" under it (Merriweather in
+  the frame, Reckless here), and the tabs, the chosen one black on a white pill inside a black edge. The frame
+  makes the dial of pictures and vectors; here it is all drawn in code, every part measured off the frame's
+  picture of the dial and its render at four times the size: the white dial and its edge, 48 ticks and the
+  minutes in fives (their figures drawn as lines, in the picture's squared face) at the picture's own angles,
+  ten enamelled hour markers on polished frames lit from the top leading side (none at twelve or three), "SWISS
+  MADE" round the foot, the hole, the rank (the frame's "1" is its picture's outline, traced; any other rank is
+  in Superclarendon Black), the score (Syncopate Bold in the frame, the system's widest heaviest face here), and
+  the ring about a point under the dial's middle, white in a grey edge with its shadow, as much of it lime as the
+  score is of five (3.7 goes round to 106 degrees, as the frame's does). The dial's outer part is the rank and its ring the score. The rank is where
+  the fund stands among its like (`FundRanking` in `Sources/MutualFundData.swift`: a listed fund among the
+  Direct plans of its SEBI category by the list's score, a sample fund among the samples of its kind by rating),
+  and the score is the fund's rating. There are 25 ranks at most (`FundRanking.most`): the 25 best of the fund's
+  like, a fund that stands lower having the 25th place on its own dial; a rank of two figures is set smaller, to
+  go between the markers. A drag round the outer part (from just outside the ring to a little past
+  the dial's edge, going round more than in or out) turns through the ranks, one for every hour gone round,
+  clockwise down the list, with a tick at each and no further than the first or the last: the page then shows
+  the fund that stands there (`turned` in `MutualFundDetailView`; house, name, score, ring and cards are that
+  fund's). The house and the name change by place as well as by fading (`turnSlide`, `FundTurnSlide`): the
+  ranks run from the leading side to the trailing one, so a better fund's name comes in from the leading side
+  as the one before it goes out to the trailing side, and a worse fund's the other way. The one going out
+  grows smaller (to 0.86) and blurs away as it leaves, gone by halfway; the one coming in is small and blurred
+  and clears and grows to its size as it reaches its place, so the two are not read through each other. The outer part goes round with the finger (`spin`: the face turned as printed, the markers drawn
+  turned with their light from the same side) and settles on the hour of the rank turned to on letting go; past
+  the first or last rank it gives a fifth as far and goes back. The rank stays at twelve and the ring and score
+  in their place; a marker that comes round under the rank is not drawn while it is within 12 degrees of the
+  top (`FundDial.markerShows`). The dial itself stays where it is, the name keeping two lines' room whatever its
+  length. The dial as it now stands is node 541:11225: "FUND RANK" curved over its top, outside it, inside the
+  opening of a thin line round the dial (`FundDial.Bezel`); "SCORE" curved over the score (`FundDial.ArcWord`);
+  the score over the dial's middle; the ring lower, over the markers at the dial's foot, with the markers at
+  five, six and seven and "SWISS MADE" not drawn while the ring is on the dial (`markerShows(at:foot:)`,
+  `Places.footCovered`); and the rank up against the dial's top, over the "60". Figma has the two words as text
+  on a path, which its export does not give: each letter's place, size and colour is measured off the frame's
+  render (`FundDial.rankWord`, `scoreWord`), in Reckless and GT Walsheim. The words and the line are on the
+  whole dial only. The dial as a picture on the explore page keeps the places it had (`FundDial.pictured`).
+  Under "Research" is node 541:11332 (`FundResearch` in `Sources/MutualFundResearch.swift`): the advisory's
+  research as one long article on a card 368 across, in sections each after a rule (a note with a thumb, lines
+  with green highlights, a chart or table card, a caption, and a question in a pill), then "Our read", the
+  small print and "How this affects my portfolio?". The frame is written for Parag Parikh Flexi Cap and the
+  owner asked for it to be the same for every fund for now: every word and figure is the frame's. Bar charts and
+  tables are drawn; the score's bar, the two gauges, the timeline, the rivals' zones and the worth cards'
+  grounds are the frame's SVGs (`MFResearch*`). The questions and the last pill do nothing yet. Over the tabs
+  under "Research" the words are the fund's 10-year SIP returns, "by advisory", and "Verified data source ·
+  PPFAC Factsheet" (494:8435, 593:20815).
+  The cards under "Market" are node 541:10823, nine of them 23 apart: the advisor's review (`FundAdvisorReview`
+  with `FundMeter`, the frame's own words for every fund), the chart (`FundGrowthChart` `.card`: the return, "vs
+  Avg small cap 12.5%" with that average's line in cyan beside the fund's, from `FundRanking.average`, the curve
+  the card's whole width with no prices, the chosen period ringed, and "Details as of 23 Nov 2025" under the
+  facts), "Holdings" as a squarified map of the largest twenty (`FundHoldingsMap`), "Market cap split" and
+  "Sector exposure" as rings (`FundPie`; the split by size is sample data by the fund's kind, `capSplit`),
+  "Minimum investments" (`FundMinimums`), "Fund charges" with what is said of each (`chargeLines`), "Fund
+  managers" and the fund house (its pills without chevrons now). All but the chart, charges, managers and house
+  are in `Sources/MutualFundCards.swift`. The frame took away the calculator and "Decade fund rating" written
+  large, which are no longer on this page (`FundCalculator` is kept). The sheet layout (`-mfFundV2`) keeps the
+  cards it had. Holdings, sectors and the chart still open out into their pop-ups, which are as they were.
+  After the last card the page ends with node 541:14860 (`FundRankReview` in
+  `Sources/MutualFundRankSheet.swift`), the screen's whole width on a ground that goes from the page's into a
+  pale yellow: "Fund rank and review", the dial as a picture (the frame's older one, the score over the ring and
+  no words), the fund's rank in its kind (`FundRankLine`), the score's card (`FundScoreBreakdown`, shared with
+  the sheet), and under a rule "by advisory research team" with "View research", which goes to the page's
+  "Research" at its top (no frame draws what it opens).
+  A tap on the whole dial opens "Fund rank & review" (node 532:9525, `Sources/MutualFundRankSheet.swift`,
+  `rankSheetLayer` in `MutualFundDetailView`): a sheet 11 from the screen's sides that opens out of the dial as
+  the page's cards open into their pop-ups, the dial carried up into it (`FundDial.Still(worded:spin:)`, drawn
+  over the sheet). It has the fund's rank in what it is ranked among (`FundRanking.among`, "In Large cap funds"
+  over "2nd Rank") and its score with dots (one for each whole point) and, as the frame writes them, six lines
+  of what the score is made of, three of them the same. The cross or a tap outside closes it back into the
+  dial. The tap used to flip the dial to "by advisory"; a sideways drag across the dial still does.
+  The whole dial has the frame's two shadows (437:7894): a shade inside its top edge, 0 8 2 at 7%
+  (`FundDial.TopShade`, which stays at the top as the dial is turned), and the shadow it casts, 0 2 8 at 9%;
+  neither is on the zoomed dial or the dial taken apart, whose frames have none. The dial is shown three ways, one for each tab (`FundRankBadge.Showing`, every part's place for each in
+  `FundDial.Places`), and goes from one to another as one thing when a tab is tapped (`tabChange`). Under
+  "Market" it is whole, as above. Under "For you" (Figma 454:10084, the dial 454:10539) it is zoomed into its
+  ring: the face grows about the ring until its markers and rank are past the rim and gone, leaving a plain
+  disc; the ring grows to fill the disc, turning to be open at its foot, the lime keeping the same share of it
+  (the frame draws a shorter lime, 165 degrees, for its 3.7); and a finer minute track with only ticks on it
+  comes in round the rim (`FundDial.Rim`; the frame makes it of the rim of a picture of another watch's dial).
+  Under "Research" (454:10400, the picture 454:10528) it is tilted back and taken apart, each part under the
+  last: the face with its markers and the rank, the track as a ring of ticks seen at its sides, the ring, a
+  glass disc with the score on it, and a base (`FundDial.Slab`); the frame has one picture for this, and here
+  the parts are the dial's own, each tilted as the picture has it (the ones under the face more than the face).
+  It comes apart in two goes (`takeApart`, `FundDial.Places(_:apart:)`): the whole dial tilts back first, its
+  ring and score still on its face, and then the parts under the face come out from behind it one after the
+  other (the ring of ticks, the ring, the glass disc with the score, the base), each sooner after the last and
+  quicker to its place, with a tick that grows firmer; leaving the tab, they go back all at once.
+  Under those two tabs the house and name leave the page for the bar at the top (`barred`), what the advisory
+  says is written under the dial over three lines with "by advisory" small under it (the frames' own words, the
+  same for every fund; `said`), and the page's ground becomes a near white with a soft glow, yellow under "For
+  you" and green under "Research" (`FundGlow`: three blurred ellipses, measured against the frames); under
+  "For you" an arc of a circle 1119 across goes over the tabs. Only the whole dial is tapped, flipped and
+  turned. Not built from these two frames: the black pill on the chosen tab, the "i" in the bar's pill, the
+  "We suggest switching" card and the "Ask your advisor" field at the foot. It ripples in as the page opens: the dial, its markers, the ring,
+  the lime going round as the score rolls in, then the rank; a light tick with each, a firmer one with the rank.
+  A tap takes the ripple back (the rank, then the lime and score, the ring and the markers, leaving the
+  bare dial as a coin) and flips the coin half a turn about its upright, lifting it a little, to its other side
+  (node 375:17798: "by advisory" on #E5D3CD and #DCD5D4 discs in a #CABFBB rim, 188 across; the coin changes
+  size while edge on). The frame sets the words in Merriweather Medium, which the app does not have: they are in
+  Reckless Medium. A tap on that side flips it back and the ripple comes in again. Taps while either runs are
+  ignored. A sideways drag that starts inside the markers turns the coin over with the finger, either way (half a turn for the coin's 190 pt
+  width; it lifts most when edge on, with a tick as it passes edge on; on the dial's side the ripple goes back
+  as the drag begins). Let go past halfway, or flicked on far enough, it lands on the other side; short of it,
+  it springs back. A drag up or down still scrolls the page (`SidewaysDragAttach`, a pan on the page's scroll
+  view that decides its way by the finger's speed when its travel still reads zero). The rank is the system's `numericText`, its digits coming one after the
+  other 0.28 s apart, as typed digits do: the first rolls up into the middle, the next rolls in as the first moves
+  over (a light tick with it); they roll out together when the ripple goes back.
+  The card page's three tabs ("Market", "For you", "Research") are the row of nodes 281:8937 and
+  274:7013: line icons (`MFDetailTab…`, drawn as templates in the word's colour) and H5 words, the chosen one in
+  white on a black pill. "For you" has its own content (node 274:7041 on the page 274:7001,
+  `Sources/MutualFundForYou.swift`): the advisor's suggestion to switch funds (sell one, buy another, "How to
+  execute?", which does nothing yet) and three cards of reasons, all as the frame writes them, the same for every
+  fund. That frame's header also differs from the page's (its name in GT Walsheim, its rating in lavender); only
+  what is under the tabs, and the tabs, were taken from it. "Research" still has "Market"'s content. Under the chart's card is the calculator (node 286:10629,
+  `Sources/MutualFundCalculator.swift`; the frame gives the card alone, not its place): what an amount comes to,
+  put in monthly or once, over 1M to All ("All" is ten years here), at 13.8% a year, which is what the frame's own
+  figure works out to, for every fund; its slider runs from Rs1,000 to Rs31,000. At the foot of the page, under the rating, is the fund house's card
+  (node 286:10328, `Sources/MutualFundHouse.swift`), where an earlier frame left an empty card: the fund's own
+  house's logo and name, and the frame's own date, AUM, phone and address for every house (samples, as written,
+  "Fund obkective" and "G Bloack" included). Its two pills do nothing yet. The first version (node 37:3821) was replaced and is only in git. Its cards are widgets:
   a tap on the chart, Fund holdings or Sectors exposure opens the card out into a pop-up (only the holdings' is
   drawn, node 101:17152; the other two are made in its manner), a hold lifts any card with questions, and a
   swipe right sends it to the advisor's composer, which comes out of the page's own "Ask advisor" pill
@@ -108,10 +321,15 @@ python3 tools/lint/check_ds_rules.py             # must stay clean
 
 | Flag | Opens |
 |---|---|
-| none, or `-mf` | the mutual funds homepage, second version (`MutualFundsHomeV2View`, Figma 101:17619) |
+| none | the area last worked on (`MutualFundsPrototypeApp.plainArea`): the mutual funds homepage, for now |
+| `-tabs` | the app under its three tabs (`AppTabsView`), on the homepage |
+| `-tab portfolio`, `-tab chats` | the tabs, on that one |
+| `-mf` | the mutual funds homepage, second version (`MutualFundsHomeV2View`, Figma 101:17619) |
 | `-mfHomeV1` | the first mutual funds homepage (`MutualFundsHomeView`), with the fund houses' map |
 | `-mfFund` | the homepage with the drawn fund's page (`MutualFundDetailView`, Figma 101:15915) already pushed over it. Each fund's content is in `Sources/MutualFundData.swift`; a listed fund's name, house, NAV and return are real and the rest is sample data |
-| `-mfFundV2` | fund pages in the sheet layout (Figma 101:15002) instead of the card one; add it to `-mfFund` or to a plain launch |
+| `-mfNoIntro` | with `-mf`: the explore page without the introduction over it (`FundsIntro`). `-mfIntro` asks for it. A launch into any other page of the mutual funds' has none |
+| `-mfForYou`, `-mfResearch` | with `-mfFund`: the fund page opens on its "For you" or "Research" tab, the dial zoomed or taken apart |
+| `-mfFundV2` | fund pages in the sheet layout (Figma 101:15002) instead of the card one; add it to `-mfFund` or to `-mf` |
 | `-onboarding` | second onboarding from its first screen |
 | `-onboardingV1` | the first onboarding, whole |
 | `-onboardingStep N` | second onboarding at step `0` (intro) or `20` (opening) |
@@ -120,7 +338,7 @@ python3 tools/lint/check_ds_rules.py             # must stay clean
 | `-onboardingIntroV1` | the first onboarding's intro (PAN looked up) inside the second |
 | `-researchGather` | the earlier research frame: documents gathering into a report on a phone |
 | `-reportSimple` | the other report-making version (section 6) |
-| `-home`, `-homeV1` … `-homeV4`, `-fund`, `-fd`, `-fd…` | home page versions, fund page, fixed deposits |
+| `-home`, `-homeV1` … `-homeV4`, `-fund`, `-fd`, `-fd…` | home page versions as they were before the tabs (their own bar at the foot), fund page, fixed deposits |
 | `-experience chat` | the standalone chat (the `ChatPrototype` scheme) |
 
 Example: `-onboardingStep 20 -onboardingV2Stage 6` opens on the topics frame, one tap from the report.

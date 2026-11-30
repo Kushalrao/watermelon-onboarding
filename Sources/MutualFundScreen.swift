@@ -98,6 +98,9 @@ enum FundContext: Equatable {
     case fdCard(String, Int)
     /// A card on a mutual fund's page (`MutualFundDetailView`): the fund, by name, and which card
     case fundCard(String, FundSection)
+    /// A fund's row in the mutual funds marketplace (`MutualFundRow`): the homepage's lists, search, the category
+    /// pages
+    case listed(ListedFund)
 
     /// The cards on a mutual fund's page
     enum FundSection: Equatable {
@@ -165,13 +168,15 @@ enum FundContext: Equatable {
 
     /// The chip's icon in the composer
     var icon: String {
+        if case .listed(let listed) = self, let logo = listed.logo, !logo.isEmpty { return logo }
         if let logo = fund?.logo, !logo.isEmpty { return logo }
         return deposit?.logo ?? "MetaIcon"
     }
 
     /// The icon is a square logo, which the chip fits to its slot; the fund page's own icon is drawn at its size
     var hasLogo: Bool {
-        deposit != nil || fund?.logo?.isEmpty == false
+        if case .listed(let listed) = self { return listed.logo?.isEmpty == false }
+        return deposit != nil || fund?.logo?.isEmpty == false
     }
 
     var title: String {
@@ -186,6 +191,7 @@ enum FundContext: Equatable {
         case .deposit(let name), .fdCard(let name, _): "\(name) FD"
         case .bank(_, let section, _): section.title
         case .fundCard(_, let section): section.title
+        case .listed(let listed): listed.name
         }
     }
 
@@ -201,6 +207,7 @@ enum FundContext: Equatable {
         case .deposit, .fdCard: deposit.map { "Up to \($0.rate) PA · \($0.ratingShort)" } ?? ""
         case .bank(let name, _, _): name
         case .fundCard(let name, _): name
+        case .listed(let listed): listed.kindLine
         }
     }
 
@@ -208,6 +215,7 @@ enum FundContext: Equatable {
     var questions: [String] {
         if case .bank(_, let section, _) = self { return section.questions }
         if case .fundCard(_, let section) = self { return section.questions }
+        if case .listed = self { return ["Is this fund right for me?", "How has it done lately?"] }
         if let deposit { return ["Is \(deposit.name) safe?", "What if I break it early?"] }
         return ["Explain me the terms", "Why is the ratio so high?"]
     }
@@ -225,6 +233,12 @@ enum FundContext: Equatable {
         case .deposit: if let deposit { DepositCard(deposit: deposit) }
         case .fdCard: if let deposit { FDHomeCard(deposit: deposit) }
         case .fundCard(_, let section): if let fund { MutualFundDetailView(fund: fund).section(section) }
+        // The row lifted out of its list on a card of its own, as wide as the margin it is held by (`Holdable`)
+        case .listed(let listed):
+            Surface(surface: .surfaceWidget, radius: .radius23) {
+                MutualFundRow(listed, holdable: false) {}
+                    .padding(SpacingScale.spaceLg)
+            }
         case .bank(_, let section, let v2):
             if let deposit {
                 if v2 {
@@ -460,7 +474,10 @@ struct RightSwipeAttach: UIViewRepresentable {
         func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
             guard let pan = gesture as? UIPanGestureRecognizer, let anchor, !WidgetGestures.suspended else { return false }
             guard anchor.bounds.contains(pan.location(in: anchor)), !SwipeShield.covers(pan) else { return false }
-            let t = pan.translation(in: pan.view)
+            // Where the finger is going: by how far it has gone, or, when that still reads nothing as the pan
+            // asks to begin (as it does on the fund's badge, `SidewaysDragAttach`), by how fast it is going
+            let gone = pan.translation(in: pan.view)
+            let t = gone == .zero ? pan.velocity(in: pan.view) : gone
             return t.x > 0 && t.x > abs(t.y) * 1.5
         }
 

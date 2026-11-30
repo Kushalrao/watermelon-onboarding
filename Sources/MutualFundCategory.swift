@@ -28,6 +28,8 @@ struct FundCategory: Identifiable {
         "pharma": ("pharma and healthcare", "pharma funds"), "fmcg": ("consumer goods companies", "FMCG funds"),
         "energy": ("energy and power", "energy funds"), "automobile": ("automobile and transport", "automobile funds"),
         "commodities": ("commodities and resources", "commodities funds"),
+        "index": ("an index, as it stands", "index funds"), "elss": ("company shares, with a tax saving", "ELSS"),
+        "all": ("every kind of fund", "mutual funds"),
     ]
 
     var invests: String { Self.about[id]?.invests ?? noun }
@@ -59,6 +61,11 @@ struct FundCategory: Identifiable {
     static let smallCap = FundCategory(id: "small-cap", title: "Small cap funds", noun: "small cap funds", art: "MFCatArtStartSmall") { $0.category == "Small Cap Fund" }
     static let midCap = FundCategory(id: "mid-cap", title: "Mid cap funds", noun: "mid cap funds", art: "MFCatArtBalanced") { $0.category == "Mid Cap Fund" }
     static let largeCap = FundCategory(id: "large-cap", title: "Large cap funds", noun: "large cap funds", art: "MFCatArtLowRisk") { $0.category == "Large Cap Fund" }
+    // 541:9778 …: the explore page's grid adds three. The list has few index funds as such (it is the list of
+    // active funds): an index fund is told by its name. "View all" is every fund in the list
+    static let index = FundCategory(id: "index", title: "Index funds", noun: "index funds", art: "MFExploreCatIndex") { $0.name.lowercased().contains("index") }
+    static let elss = FundCategory(id: "elss", title: "ELSS", noun: "ELSS funds", art: "MFExploreCatELSS") { $0.category == "ELSS" }
+    static let all = FundCategory(id: "all", title: "All mutual funds", noun: "mutual funds", art: "MFExploreCatAll") { _ in true }
     static let liquid = FundCategory(id: "liquid", title: "Liquid funds", noun: "liquid funds", art: "MFCatArtLiquid") { $0.category == "Liquid Fund" }
     static let banking = FundCategory(id: "banking", title: "Banking funds", noun: "banking and financial services funds", art: "MFCatArtBanking", includes: sector("banking", "financial"))
     static let technology = FundCategory(id: "technology", title: "Technology funds", noun: "technology funds", art: "MFCatArtTechnology", includes: sector("tech", "digital"))
@@ -78,7 +85,7 @@ struct FundCategory: Identifiable {
     static func named(_ title: String) -> FundCategory? {
         switch title {
         case "Equity", "Equity funds", "Equity fund": equity
-        case "Debt", "Debt fund": debt
+        case "Debt", "Debt fund", "Debt funds": debt
         case "Hybrid funds", "Hybrid fund": hybrid
         case "Pharma": pharma
         case "FMCG": fmcg
@@ -93,6 +100,9 @@ struct FundCategory: Identifiable {
         case "Banking": banking
         case "Technology": technology
         case "Real estate": realEstate
+        case "Index funds": index
+        case "ELSS": elss
+        case "View all": all
         default: nil
         }
     }

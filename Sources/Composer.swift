@@ -62,6 +62,9 @@ struct ComposerLayer: View {
     var floatAbove: CGFloat? = nil
     /// Top of the pill at rest; defaults to the fund page's place above its tabs
     var pillTop: CGFloat? = nil
+    /// How far in from the screen's sides the pill and its mic rest, where they share their edges with something
+    /// else at the foot (the app's tabs); the fund page's 294 pill, 17 in, without it
+    var restInset: CGFloat? = nil
     /// A page's own button beside the pill (659:19931, "View plans"): the pill is then narrower, with no plus
     /// and no mic at rest
     var action: (title: String, run: () -> Void)? = nil
@@ -93,13 +96,13 @@ struct ComposerLayer: View {
         // The button fits its title: 155 for "View plans" (31 before the title, 12 and the 8 chevron after it, 27 to the edge)
         let titleWidth = action.map { ($0.title as NSString).size(withAttributes: [.font: UIFont(name: "GTWalsheimTrial-Rg", size: 17) ?? .systemFont(ofSize: 17)]).width } ?? 0
         let restActionWidth = max(155, (titleWidth + 78).rounded(.up))
-        let pillWidth = action == nil ? Self.pillSize.width : isStacked ? viewport.width - 34 - 6 - 62 : viewport.width - 34 - restActionWidth - 7
+        let pillWidth = action == nil ? (restInset.map { viewport.width - 2 * $0 - 62 } ?? Self.pillSize.width) : isStacked ? viewport.width - 34 - 6 - 62 : viewport.width - 34 - restActionWidth - 7
         // Stacked, the pill sits 7 above the button, which keeps the bar's place
         // Stacked, the button is 5 taller, growing upwards from the bar's foot
         let actionHeight: CGFloat = isStacked ? 58 : 53
-        let pill = CGRect(x: isStacked ? 20 : 17, y: restTop - (isStacked ? Self.pillSize.height + 7 + 5 : 0), width: pillWidth, height: Self.pillSize.height)
+        let pill = CGRect(x: action == nil ? restInset ?? 17 : isStacked ? 20 : 17, y: restTop - (isStacked ? Self.pillSize.height + 7 + 5 : 0), width: pillWidth, height: Self.pillSize.height)
         // The mic rests 9 beside the pill (303 across the fund page's bar)
-        let micRestX = action == nil ? 303 : pill.width + 9
+        let micRestX = action == nil && restInset == nil ? 303 : pill.width + 9
         let actionWidth: CGFloat = isStacked ? viewport.width - 34 : restActionWidth
         // Where the avatar and the prompt rest in the pill: after the plus, or from the pill's edge beside an action
         let avatarX: CGFloat = action == nil ? 41 : 12.3

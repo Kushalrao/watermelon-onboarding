@@ -43,7 +43,7 @@ struct MutualFund: Identifiable {
         case tile(String)
     }
 
-    var id: String { name }
+    var id: String { regular ? name + " - Regular Plan" : name }
     let name: String
     /// The name as the page's title sets it, with the frame's line breaks where it has them
     let title: String
@@ -67,6 +67,17 @@ struct MutualFund: Identifiable {
     var ratingAsDrawn: Double? = nil
     /// The rows of Fund charges, where the frame writes them for the fund
     var chargesAsDrawn: [(label: String, value: String)]? = nil
+    /// It is a fund's Regular plan (`ListedFund.regularPlan`): its page says so in its name, with what that costs
+    /// (188:13171)
+    var regular = false
+    /// Its scheme code in the list of active funds, for a fund that is from it
+    var code: Int? = nil
+
+    /// The page of the same fund's Direct plan, for a Regular one
+    var directPlan: MutualFund? {
+        guard regular, let code else { return nil }
+        return MutualFundCatalogue.fund(code: code).map(MutualFund.listed)
+    }
 
     /// What a row of Basics says: "0.51%"
     func fact(_ label: String) -> String {
@@ -80,6 +91,30 @@ struct MutualFund: Identifiable {
 
     /// 101:15195: the rows of Fund charges, with the frame's wording ("Exist load"). The expense ratio is the
     /// one in Basics; the rest are the frame's own figures, the same for every fund.
+    /// The fund's charges as its page lists them (541:10996): each with its figure, where it has one, and what is
+    /// said of it, where anything is. The expense ratio is the fund's own; the rest is the frame's, as written,
+    /// the same for every fund
+    var chargeLines: [(label: String, value: String?, note: String?)] {
+        [
+            ("Expense ratio", fact("Expense ratio"), nil),
+            ("Exit load", nil, "For units above 10% of the investment, exit load of 2% if redeemed within 365 days and 1% if redeemed after 365 days but on or before 730 days."),
+            ("Stamp duty on investment", "0.005%", "from July 1st 2020"),
+            ("Tax implication", "20% STCG, 12.5% LTCG", "If you redeem within one year, returns are taxed at 20%. If you redeem after one year, returns exceeding Rs 1.25 Lakh in a financial year are taxed at 12.5%"),
+        ]
+    }
+
+    /// How the fund's money is split by the size of the companies it is in, the largest share first, for the
+    /// ring on its page (541:12064). Sample figures by the fund's kind: the list of funds has none
+    var capSplit: [(name: String, share: Double)] {
+        switch kind {
+        case .large: [("Large cap", 66), ("Mid cap", 24), ("Small cap", 10)]
+        case .mid: [("Mid cap", 62), ("Large cap", 22), ("Small cap", 16)]
+        case .small: [("Small cap", 64), ("Mid cap", 25), ("Large cap", 11)]
+        case .flexi, .contra, .sectoral: [("Large cap", 52), ("Mid cap", 29), ("Small cap", 19)]
+        case .hybrid, .debt: [("Large cap", 58), ("Mid cap", 27), ("Small cap", 15)]
+        }
+    }
+
     var charges: [(label: String, value: String)] {
         chargesAsDrawn ?? [("Expense ratio", fact("Expense ratio")), ("Exist load", "None"), ("Stamp duty on investment", "0.005%"), ("Tax implication", "0.005%")]
     }
@@ -98,6 +133,8 @@ struct MutualFund: Identifiable {
         fund.span = span
         fund.ratingAsDrawn = ratingAsDrawn
         fund.chargesAsDrawn = chargesAsDrawn
+        fund.regular = regular
+        fund.code = code
         return fund
     }
 
@@ -274,7 +311,8 @@ struct MutualFund: Identifiable {
 
     /// A page for a fund from the list of active funds (`ListedFund`). Its name, house, NAV and return are the
     /// list's. The list has nothing on a fund's costs, size, holdings, sectors or managers, so those are a sample
-    /// made from its name, as the homepage funds' are; its rating is its score within its category.
+    /// made from its name, as the homepage funds' are; its rating is its score within its category. A Regular
+    /// plan has the Direct one's sample with a higher expense ratio, by what the plan costs more.
     static func listed(_ fund: ListedFund) -> MutualFund {
         let kind: Kind = switch (fund.assetClass, fund.capFocus) {
         case ("Debt", _): .debt
@@ -301,7 +339,7 @@ struct MutualFund: Identifiable {
         var page = MutualFund(
             name: fund.name, title: fund.name, house: fund.house, mark: .tile(fund.logo ?? ""), kind: kind, returned: returned,
             facts: [("Nav", "Rs" + String(format: "%.2f", fund.nav)),
-                    ("Expense ratio", String(format: "%.2f%%", dice.between(0.18, 1.12))),
+                    ("Expense ratio", String(format: "%.2f%%", dice.between(0.18, 1.12) + (fund.regular ? fund.regularCost : 0))),
                     ("Min SIP", ["Rs100", "Rs500", "Rs1,000"][Int(dice.between(0, 2.999))]),
                     ("Rating", String(format: "%.1f", fund.score)),
                     ("Fund size", "Rs" + String(format: "%.0f", dice.between(180, 9800)) + " Cr")],
@@ -315,6 +353,8 @@ struct MutualFund: Identifiable {
         )
         // The return is the list's headline: over three years, or the longest shorter stretch the fund has run
         page.span = fund.threeYear != nil ? "3Y" : fund.oneYear != nil ? "1Y" : "All"
+        page.regular = fund.regular
+        page.code = fund.id
         return page
     }
 
@@ -506,5 +546,134 @@ private struct Dice {
             items.swapAt(index, other)
         }
         return items
+    }
+}
+
+// MARK: - Where a fund stands among its like
+
+/// The funds one fund is ranked among, the best first, and where it stands among them: what the dial on a fund's
+/// page (`FundRankBadge`) turns through. A fund from the list of active funds stands among the Direct plans of its
+/// SEBI category, by the score the list gives them (`ListedFund.score`, which is from their returns); one of the
+/// homepage's sample funds stands among the samples of its kind, by rating and then by return.
+///
+/// There are 25 ranks at most (`most`): the 25 best of the fund's like. A fund that stands lower than that among
+/// them is not left off its own dial: it has the 25th place, in place of the fund that stands there.
+struct FundRanking {
+    /// The most ranks there are
+    static let most = 25
+
+    private enum Peers {
+        case listed([ListedFund])
+        case samples([MutualFund])
+    }
+
+    private let peers: Peers
+    /// How many funds there are, the fund itself among them
+    let count: Int
+    /// What the funds are, as it is said of a fund's rank among them: "Small cap funds"
+    let among: String
+    /// What the funds have returned a year on average, in percent, for the line a fund's chart sets beside its own
+    let average: Double
+    /// The funds as the chart's line names them: "small cap"
+    var noun: String {
+        let words = among.hasSuffix(" funds") ? String(among.dropLast(6)) : among
+        return words.prefix(1).lowercased() + words.dropFirst()
+    }
+
+    /// What a fund's peers have returned on average: the other funds' mean. Where there are no others, or their
+    /// mean is the fund's own return, it is a sample: the fund's return in the proportion the frame draws
+    /// (12.5% beside 13.8%, 541:11319), so that the two lines are two
+    static func average(of others: [Double], beside own: Double) -> Double {
+        let mean = others.isEmpty ? own : others.reduce(0, +) / Double(others.count)
+        return abs(mean - own) < 0.05 ? (own * 12.5 / 13.8 * 10).rounded() / 10 : (mean * 10).rounded() / 10
+    }
+
+    /// A catalogue category as the funds in it are called: "Small Cap Fund" is "Small cap funds"
+    static func called(_ category: String) -> String {
+        var words = category.trimmingCharacters(in: .whitespaces)
+        for ending in [" Funds", " Fund"] where words.hasSuffix(ending) { words = String(words.dropLast(ending.count)) }
+        let said = words.prefix(1).uppercased() + words.dropFirst().lowercased()
+        return said + " funds"
+    }
+
+    /// A sample fund's kind as its funds are called
+    static func called(_ kind: MutualFund.Kind) -> String {
+        switch kind {
+        case .small: "Small cap funds"
+        case .mid: "Mid cap funds"
+        case .large: "Large cap funds"
+        case .flexi: "Flexi cap funds"
+        case .contra: "Contra funds"
+        case .sectoral: "Sectoral funds"
+        case .hybrid: "Hybrid funds"
+        case .debt: "Debt funds"
+        }
+    }
+
+    /// The ranking a fund is in, worked out once for each fund
+    static func of(_ fund: MutualFund) -> FundRanking {
+        // By its scheme code where it has one: two schemes of the list can have one name
+        let key = fund.code.map { "code \($0)" } ?? fund.name + "/" + fund.house
+        if let made = made[key] { return made }
+        let ranking = FundRanking(fund)
+        made[key] = ranking
+        return ranking
+    }
+
+    private static var made: [String: FundRanking] = [:]
+
+    private init(_ fund: MutualFund) {
+        if let code = fund.code, let listed = MutualFundCatalogue.fund(code: code) {
+            // The better score first; funds level on it by their return, then by name
+            var group = MutualFundCatalogue.funds(assetClass: listed.assetClass, category: listed.category).sorted {
+                ($1.score, $1.headline, $0.name) < ($0.score, $0.headline, $1.name)
+            }
+            if group.count > Self.most {
+                let own = group.first { $0.id == code }
+                group = Array(group.prefix(Self.most))
+                if let own, !group.contains(where: { $0.id == code }) { group[Self.most - 1] = own }
+            }
+            peers = .listed(group)
+            count = max(group.count, 1)
+            among = Self.called(listed.category)
+            average = Self.average(of: group.filter { $0.id != code }.map(\.headline), beside: listed.headline)
+        } else {
+            var group = MutualFund.all.filter { $0.kind == fund.kind }
+            if !group.contains(where: { Self.same($0, fund) }) { group.append(fund) }
+            // No two with the same name from the same house
+            var seen = Set<String>()
+            group = group.filter { seen.insert($0.name + "/" + $0.house).inserted }
+            group.sort { ($1.rating, $1.returned, $0.name) < ($0.rating, $0.returned, $1.name) }
+            if group.count > Self.most {
+                let own = group.first { Self.same($0, fund) }
+                group = Array(group.prefix(Self.most))
+                if let own, !group.contains(where: { Self.same($0, fund) }) { group[Self.most - 1] = own }
+            }
+            peers = .samples(group)
+            count = max(group.count, 1)
+            among = Self.called(fund.kind)
+            average = Self.average(of: group.filter { !Self.same($0, fund) }.map(\.returned), beside: fund.returned)
+        }
+    }
+
+    private static func same(_ one: MutualFund, _ other: MutualFund) -> Bool {
+        one.name == other.name && one.house == other.house
+    }
+
+    /// Where a fund stands, 1 the best. A fund that is not among them stands first
+    func rank(of fund: MutualFund) -> Int {
+        switch peers {
+        case .listed(let all): return (all.firstIndex { $0.id == fund.code } ?? 0) + 1
+        case .samples(let all): return (all.firstIndex { Self.same($0, fund) } ?? 0) + 1
+        }
+    }
+
+    /// The fund that stands at `rank`, which is kept within the ranks there are
+    func fund(at rank: Int) -> MutualFund? {
+        let place = min(max(rank, 1), count) - 1
+        switch peers {
+        case .listed(let all): return all.indices.contains(place) ? MutualFund.listed(all[place]) : nil
+        case .samples(let all): return all.indices.contains(place) ? all[place] : nil
+        }
     }
 }

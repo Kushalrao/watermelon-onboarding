@@ -10,7 +10,7 @@ import SwiftUI
 /// one card of rows; and the tinted cards (15:6248), each a short ranked list. No frame shows them together, so
 /// the space between one section and the next is `space4xl`, the scale's gap between major sections.
 ///
-/// It is what a plain launch opens; `-mf` opens it too. The frames draw one state only, so the row does not switch.
+/// `-mfHomeV1` opens it. The frames draw one state only, so the row does not switch.
 /// A tap on a fund pushes that fund's page (`MutualFundDetailView`, with its content from `MutualFund`); `-mfFund`
 /// opens with the drawn fund's already up.
 struct MutualFundsHomeView: View {
