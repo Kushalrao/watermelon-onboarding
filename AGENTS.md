@@ -186,10 +186,11 @@ this file does not repeat it.
   dial. The tap used to flip the dial to "by advisory"; a sideways drag across the dial still does.
   The whole dial has the frame's two shadows (437:7894): a shade inside its top edge, 0 8 2 at 7%
   (`FundDial.TopShade`, which stays at the top as the dial is turned), and the shadow it casts, 0 2 8 at 9%;
-  neither is on the zoomed dial or the dial taken apart, whose frames have none. The dial is shown three ways, one for each tab (`FundRankBadge.Showing`, every part's place for each in
+  neither is on the zoomed dial or the dial taken apart, whose frames have none. The dial is shown three ways (`FundRankBadge.Showing`, every part's place for each in
   `FundDial.Places`), and goes from one to another as one thing when a tab is tapped (`tabChange`). Under
-  "Market" it is whole, as above. Under "For you" (Figma 454:10084, the dial 454:10539) it is zoomed into its
-  ring: the face grows about the ring until its markers and rank are past the rim and gone, leaving a plain
+  "Market" it is whole, as above. Zoomed (Figma 454:10084, the dial 454:10539) was the "For you" tab's way, which
+  the page no longer has; the dial can still be shown so (`.score`), and nothing on the page does. It is zoomed
+  into its ring: the face grows about the ring until its markers and rank are past the rim and gone, leaving a plain
   disc; the ring grows to fill the disc, turning to be open at its foot, the lime keeping the same share of it
   (the frame draws a shorter lime, 165 degrees, for its 3.7); and a finer minute track with only ticks on it
   comes in round the rim (`FundDial.Rim`; the frame makes it of the rim of a picture of another watch's dial).
@@ -201,12 +202,11 @@ this file does not repeat it.
   ring and score still on its face, and then the parts under the face come out from behind it one after the
   other (the ring of ticks, the ring, the glass disc with the score, the base), each sooner after the last and
   quicker to its place, with a tick that grows firmer; leaving the tab, they go back all at once.
-  Under those two tabs the house and name leave the page for the bar at the top (`barred`), what the advisory
-  says is written under the dial over three lines with "by advisory" small under it (the frames' own words, the
-  same for every fund; `said`), and the page's ground becomes a near white with a soft glow, yellow under "For
-  you" and green under "Research" (`FundGlow`: three blurred ellipses, measured against the frames); under
-  "For you" an arc of a circle 1119 across goes over the tabs. Only the whole dial is tapped, flipped and
-  turned. Not built from these two frames: the black pill on the chosen tab, the "i" in the bar's pill, the
+  Under "Research" the house and name leave the page for the bar at the top (`barred`), the fund's SIP returns
+  are written under the dial with "by advisory" small under them (the frame's own words, the same for every
+  fund; `said`), and the page's ground becomes a near white with a soft green glow (`FundGlow`: three blurred
+  ellipses, measured against the frame). Only the whole dial is tapped, flipped and
+  turned. Not built from the frames: the black pill on the chosen tab, the "i" in the bar's pill, the
   "We suggest switching" card and the "Ask your advisor" field at the foot. It ripples in as the page opens: the dial, its markers, the ring,
   the lime going round as the score rolls in, then the rank; a light tick with each, a firmer one with the rank.
   A tap takes the ripple back (the rank, then the lime and score, the ring and the markers, leaving the
@@ -221,13 +221,10 @@ this file does not repeat it.
   view that decides its way by the finger's speed when its travel still reads zero). The rank is the system's `numericText`, its digits coming one after the
   other 0.28 s apart, as typed digits do: the first rolls up into the middle, the next rolls in as the first moves
   over (a light tick with it); they roll out together when the ripple goes back.
-  The card page's three tabs ("Market", "For you", "Research") are the row of nodes 281:8937 and
+  The card page's two tabs ("Market", "Research") are of the row of nodes 281:8937 and
   274:7013: line icons (`MFDetailTab…`, drawn as templates in the word's colour) and H5 words, the chosen one in
-  white on a black pill. "For you" has its own content (node 274:7041 on the page 274:7001,
-  `Sources/MutualFundForYou.swift`): the advisor's suggestion to switch funds (sell one, buy another, "How to
-  execute?", which does nothing yet) and three cards of reasons, all as the frame writes them, the same for every
-  fund. That frame's header also differs from the page's (its name in GT Walsheim, its rating in lavender); only
-  what is under the tabs, and the tabs, were taken from it. "Research" still has "Market"'s content. Under the chart's card is the calculator (node 286:10629,
+  white on a black pill. The frames' middle tab, "For you", was taken off the page at the owner's word, with its
+  content (node 274:7041, which was `Sources/MutualFundForYou.swift`), its yellow glow and the arc over the tabs. Under the chart's card is the calculator (node 286:10629,
   `Sources/MutualFundCalculator.swift`; the frame gives the card alone, not its place): what an amount comes to,
   put in monthly or once, over 1M to All ("All" is ten years here), at 13.8% a year, which is what the frame's own
   figure works out to, for every fund; its slider runs from Rs1,000 to Rs31,000. At the foot of the page, under the rating, is the fund house's card
@@ -328,7 +325,7 @@ python3 tools/lint/check_ds_rules.py             # must stay clean
 | `-mfHomeV1` | the first mutual funds homepage (`MutualFundsHomeView`), with the fund houses' map |
 | `-mfFund` | the homepage with the drawn fund's page (`MutualFundDetailView`, Figma 101:15915) already pushed over it. Each fund's content is in `Sources/MutualFundData.swift`; a listed fund's name, house, NAV and return are real and the rest is sample data |
 | `-mfNoIntro` | with `-mf`: the explore page without the introduction over it (`FundsIntro`). `-mfIntro` asks for it. A launch into any other page of the mutual funds' has none |
-| `-mfForYou`, `-mfResearch` | with `-mfFund`: the fund page opens on its "For you" or "Research" tab, the dial zoomed or taken apart |
+| `-mfResearch` | with `-mfFund`: the fund page opens on its "Research" tab, the dial taken apart |
 | `-mfFundV2` | fund pages in the sheet layout (Figma 101:15002) instead of the card one; add it to `-mfFund` or to `-mf` |
 | `-onboarding` | second onboarding from its first screen |
 | `-onboardingV1` | the first onboarding, whole |

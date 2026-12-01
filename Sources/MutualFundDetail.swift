@@ -3,8 +3,7 @@ import SwiftUI
 /// A mutual fund's page, in the two ways the file `sub7vIn6sMBlHb4SIWHyek` draws it (`Layout`).
 ///
 /// "iPhone 14 Plus - 551" (101:15915) is the newer, and what opens. The fund house's logo, the fund's name and
-/// its Decade rating stand in the middle at the top, over a row of three small tabs ("Market · For you ·
-/// Research"). Then a card carries the fund's return, its NAV over three years, the periods and its facts in two
+/// its Decade rating stand in the middle at the top, over a row of two small tabs ("Market · Research"). Then a card carries the fund's return, its NAV over three years, the periods and its facts in two
 /// columns, and under it come Fund holdings, Sectors exposure, Fund charges and Fund managers.
 ///
 /// "iPhone 14 Plus - 550" (101:15002) is kept behind `-mfFundV2`. The fund's NAV over a month is on the sunken
@@ -137,8 +136,8 @@ struct MutualFundDetailView: View {
     @State private var stuck = false
     /// The foot's pills are out of the way: a pop-up or the advisor's composer is up
     @State private var covered = false
-    /// Which of the card page's three tabs is chosen: "Market", "For you" or "Research"
-    @State private var picked = ProcessInfo.processInfo.arguments.contains("-mfForYou") ? 1 : ProcessInfo.processInfo.arguments.contains("-mfResearch") ? 2 : 0
+    /// Which of the card page's two tabs is chosen: "Market" or "Research"
+    @State private var picked = ProcessInfo.processInfo.arguments.contains("-mfResearch") ? 1 : 0
     /// The tabs have scrolled up to the bar, and stay under it
     @State private var tabsStuck = false
     @Namespace private var chosenTab
@@ -152,11 +151,11 @@ struct MutualFundDetailView: View {
     /// Where the dial is on the page, for the sheet to open out of
     @State private var dialPlace = CGRect.zero
 
-    /// How the dial at the top is shown, which goes by the tab: whole under "Market", zoomed into its ring under
-    /// "For you" (454:10084), and taken apart under "Research" (454:10400)
+    /// How the dial at the top is shown, which goes by the tab: whole under "Market", and taken apart under
+    /// "Research" (454:10400)
     private var showing: FundRankBadge.Showing { layout == .card ? .under(tab: picked) : .rank }
-    /// The bar at the top carries the fund's name: once the name has scrolled away, and under "For you" and
-    /// "Research", whose frames have the name there and not on the page
+    /// The bar at the top carries the fund's name: once the name has scrolled away, and under "Research", whose
+    /// frame has the name there and not on the page
     private var barred: Bool { stuck || showing != .rank }
     /// A tab chosen: the dial, the page's ground and what is round the dial go to that tab's together
     private static let tabChange = Animation.spring(response: 0.6, dampingFraction: 0.86)
@@ -164,7 +163,6 @@ struct MutualFundDetailView: View {
     private static func wordsChange(in comesIn: Bool) -> Animation {
         comesIn ? .easeOut(duration: 0.32).delay(0.18) : .easeOut(duration: 0.14)
     }
-    private static let arcInk = Color(hex: 0x9E9666, opacity: 0.28) // Gap: #9E9666 28%, the arc over the tabs, is unbound
 
     /// The cards' places on the page
     private final class Places {
@@ -315,10 +313,9 @@ struct MutualFundDetailView: View {
                     .frame(height: 375)
                     ColorScale.surfaceSunken1
                 }
-                // 454:10085 … 454:10088, 454:10401 … 454:10404: under "For you" and "Research" the ground is a
-                // near white with a glow in it, yellow for the one and green for the other. It comes over the
-                // ground above, and one glow turns into the other
-                FundGlow(tint: showing == .parts ? .research : .forYou)
+                // 454:10401 … 454:10404: under "Research" the ground is a near white with a green glow in it.
+                // It comes over the ground above
+                FundGlow()
                     .opacity(showing == .rank ? 0 : 1)
             }
         }
@@ -445,8 +442,7 @@ struct MutualFundDetailView: View {
                 // a watch's dial, drawn in code. It ripples in as the page comes in (`FundRankBadge`).
                 // Its outer part is the rank and its ring the score: a drag round the outer part turns through
                 // the funds this one is ranked among, and the page shows the one turned to.
-                // Under "For you" it is zoomed into its ring, 95 under the status bar (454:10539); under
-                // "Research" it is tilted back and taken apart, 106 under it (454:10528)
+                // Under "Research" it is tilted back and taken apart, 106 under the status bar (454:10528)
                 FundRankBadge(rank: String(ranking.rank(of: fund)), score: fund.rating, ranks: ranking.count, showing: showing, onTap: openRankSheet) { rank in
                     guard let next = ranking.fund(at: rank) else { return }
                     // The way is set first, on its own, so that the name going out has it too; the fund follows
@@ -462,7 +458,7 @@ struct MutualFundDetailView: View {
                     dialPlace = CGRect(x: room.minX + (FundRankBadge.across - FundRankBadge.side) / 2, y: room.minY + 9, width: FundRankBadge.side, height: FundRankBadge.side)
                 }
                 .opacity(rankSheet ? 0 : 1)
-                .padding(.top, showing == .rank ? 192 : showing == .score ? 94 : 105) // Gap: the dial is 22 under the name, 95 under the status bar zoomed and 106 apart (1 of it the line over the page); no spacing token
+                .padding(.top, showing == .rank ? 192 : 105) // Gap: the dial is 22 under the name, and 106 under the status bar apart (1 of it the line over the page); no spacing token
                 // The page given another fund to open: the dial is on that one again
                 .onChange(of: opened.id) { turned = nil }
                 // The house and the name are on the page under "Market" only: the bar has them otherwise
@@ -484,27 +480,8 @@ struct MutualFundDetailView: View {
                 .opacity(tabsStuck ? 0 : 1)
                 .accessibilityHidden(tabsStuck)
                 .frame(maxWidth: .infinity)
-                // 454:10371: under "For you" an arc goes over the tabs, the top of a circle 1119 across, 41
-                // over them in the middle and down to them at the screen's edges
-                .background(alignment: .top) {
-                    Circle()
-                        .stroke(Self.arcInk, lineWidth: 5) // Gap: the arc is 5 thick, not the hairline
-                        .frame(width: 1114, height: 1114)
-                        .padding(.top, 2.5) // Gap: half the arc's thickness, no spacing token
-                        .frame(width: width, height: 64, alignment: .top)
-                        .clipped()
-                        .offset(y: showing == .score ? -41 : -29)
-                        .opacity(showing == .score ? 1 : 0)
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
-                }
-                .padding(.top, showing == .rank ? 50 : showing == .score ? 72 : 22) // Gap: 50 under "by advisory", 72 under it zoomed and 22 apart; no spacing token
-            if picked == 1 {
-                // 274:7041: what is under "For you"
-                FundForYou()
-                    .padding(.top, 28) // Gap: 28 under the row, no spacing token
-                    .transition(.opacity)
-            } else if picked == 2 && layout == .card {
+                .padding(.top, showing == .rank ? 50 : 22) // Gap: 50 under "by advisory", and 22 under it apart; no spacing token
+            if picked == 1 && layout == .card {
                 // 541:11332: what is under "Research", 36 under the row and 368 across, 2 wider each side than
                 // the page's cards. The same for every fund, for now
                 FundResearch()
@@ -569,10 +546,9 @@ struct MutualFundDetailView: View {
         }
     }
 
-    /// What is written under the dial. Under "Market", "by advisory" (433:5162) straight under it. Under "For you"
-    /// and "Research" (454:10399, 454:10437), what the advisory says of the fund over three lines, 15 under the
-    /// zoomed dial and 11 under the dial taken apart, and "by advisory" small under that. The frames draw one
-    /// state, and what is said is theirs, the same for every fund.
+    /// What is written under the dial. Under "Market", "by advisory" (433:5162) straight under it. Under
+    /// "Research" (454:10437), the fund's SIP returns over two lines, 11 under the dial taken apart, and "by
+    /// advisory" small under that. The frame draws one state, and what is said is its own, the same for every fund.
     private var said: some View {
         ZStack(alignment: .top) {
             // 433:5162. Gap: Merriweather Medium 19/23 in the frame, which the app does not have; Reckless Medium
@@ -586,11 +562,10 @@ struct MutualFundDetailView: View {
             VStack(spacing: 7) { // Gap: 7 from what is said to "by advisory", no spacing token
                 // 454:10344, 494:8435. Gap: Merriweather Regular 25/33 in the frame, which the app does not have;
                 // Reckless Regular 25/33 here, which has no text style. Reckless is the narrower, so the lines
-                // are broken where the frame's break. Under "Research" it is the fund's SIP returns
-                GapText(showing == .parts ? "10 Year SIP until 2026 -\n+16.34% SIP returns a year" : "The fund carries our\nhighest rating. We\nsuggest starting an SIP.", family: .reckless, medium: false, size: 25, lineHeight: 33, color: ColorScale.contentPrimary)
+                // are broken where the frame's break
+                GapText("10 Year SIP until 2026 -\n+16.34% SIP returns a year", family: .reckless, medium: false, size: 25, lineHeight: 33, color: ColorScale.contentPrimary)
                     .multilineTextAlignment(.center)
-                    .frame(width: 329, height: showing == .parts ? 66 : 99, alignment: .top)
-                    .contentTransition(.opacity)
+                    .frame(width: 329, height: 66, alignment: .top)
                 // 454:10314, 494:8434. Gap: Merriweather Medium 13/23 in the frame; Reckless Medium 13/23 here,
                 // which has no text style
                 GapText("by advisory", family: .reckless, medium: true, size: 13, lineHeight: 23, color: ColorScale.contentQuaternary)
@@ -608,7 +583,7 @@ struct MutualFundDetailView: View {
                     .transition(.opacity)
                 }
             }
-            .padding(.top, showing == .parts ? 11 : 15) // Gap: 15 under the zoomed dial and 11 under the dial apart, no spacing token
+            .padding(.top, 11) // Gap: 11 under the dial apart, no spacing token
             .opacity(showing == .rank ? 0 : 1)
             .blur(radius: showing == .rank ? 8 : 0)
             .animation(Self.wordsChange(in: showing != .rank), value: showing == .rank)
@@ -617,7 +592,7 @@ struct MutualFundDetailView: View {
         }
         // Under "Research", 161 from the words' top to the tabs' (494:8396): the words, the source line, and
         // the tabs' 22
-        .frame(height: showing == .rank ? 23 : showing == .score ? 144 : 150, alignment: .top)
+        .frame(height: showing == .rank ? 23 : 150, alignment: .top)
         // Its words keep together as the dial over them changes its size
         .geometryGroup()
     }
@@ -642,7 +617,7 @@ struct MutualFundDetailView: View {
             FundRankReview(rank: ranking.rank(of: fund), among: ranking.among, score: fund.rating) {
                 Haptics.tap()
                 withAnimation(Self.tabChange) {
-                    picked = 2
+                    picked = 1
                     pageScroll.scrollTo(edge: .top)
                 }
             }
@@ -719,16 +694,16 @@ struct MutualFundDetailView: View {
         }
     }
 
-    /// 274:7013, 281:8937 (which took the place of 101:16783 and 105:18624): the three tabs, each a line drawing
+    /// 274:7013, 281:8937 (which took the place of 101:16783 and 105:18624): the tabs, each a line drawing
     /// and a word in H5, 11 in from the ends of its own pill's room. The chosen one is in black on a white pill
     /// inside a black edge 1.7 thick (433:4882, which took the place of white on a black pill), and the others are
-    /// in the tertiary ink at 80%; a tap chooses a tab, and the pill moves to it. "For you" has its own
-    /// content under it (274:7041, `FundForYou`); "Research" has "Market"'s, since no frame draws it. The row is drawn twice, in the page and over it once
-    /// it has stuck under the bar, and each has its own pill.
+    /// in the tertiary ink at 80%; a tap chooses a tab, and the pill moves to it. The frames' middle tab, "For you",
+    /// was taken off the page, so the row is of two. The row is drawn twice, in the page and over it once it has
+    /// stuck under the bar, and each has its own pill.
     private func tabs(stuck: Bool) -> some View {
-        // 281:8939, 281:8944, 281:8949: each icon is 18 tall, and this wide
-        let names: [(String, String, CGFloat)] = [("Market", "MFDetailTabMarket", 21.1135), ("For you", "MFDetailTabForYou", 21.5992), ("Research", "MFDetailTabResearch", 17.4499)]
-        return HStack(spacing: 2) { // Gap: 2 between the three, no spacing token
+        // 281:8939, 281:8949: each icon is 18 tall, and this wide
+        let names: [(String, String, CGFloat)] = [("Market", "MFDetailTabMarket", 21.1135), ("Research", "MFDetailTabResearch", 17.4499)]
+        return HStack(spacing: 2) { // Gap: 2 between the two, no spacing token
             ForEach(Array(names.enumerated()), id: \.offset) { place, name in
                 tabItem(name.0, icon: name.1, across: name.2, chosen: place == picked, pill: stuck ? "stuck" : "page")
                     .contentShape(Rectangle())
@@ -1912,25 +1887,23 @@ private struct FundTurnSlide: ViewModifier, Animatable {
     }
 }
 
-/// The ground of a fund's page under "For you" and "Research" (454:10084, 454:10400): a near white with three
-/// soft lights in it, which are three ellipses blurred until nothing of their shapes is left. Two of them take
-/// the tab's colour: pale and a clear yellow under "For you", warmer and a green under "Research"; one colour
-/// goes to the other as the tab is changed. The frames are 390 across, and the lights keep their places about
-/// the middle of a wider screen.
+/// The ground of a fund's page under "Research" (454:10400): a near white with three soft lights in it, which
+/// are three ellipses blurred until nothing of their shapes is left. Two of them take the tab's colour, a warm
+/// pale and a green. The frame is 390 across, and the lights keep their places about the middle of a wider
+/// screen.
 struct FundGlow: View {
     enum Tint {
-        case forYou, research
+        case research
 
-        /// 454:10085 and 454:10086, or 454:10401 and 454:10402: the tall light and the one lying across
+        /// 454:10401 and 454:10402: the tall light and the one lying across
         var lights: (tall: Color, across: Color) {
             switch self {
-            case .forYou: return (Color(hex: 0xF6F5DF), Color(hex: 0xFFEC7F)) // Gap: #F6F5DF and #FFEC7F, the glow under "For you", are unbound
             case .research: return (Color(hex: 0xF6EDDF), Color(hex: 0xBCDAC4)) // Gap: #F6EDDF and #BCDAC4, the glow under "Research", are unbound
             }
         }
     }
 
-    var tint = Tint.forYou
+    var tint = Tint.research
 
     private static let ground = Color(hex: 0xFCFCFC) // Gap: #FCFCFC, the ground under the glow, is unbound
     private static let pale = Color(hex: 0xF0F0F0) // Gap: #F0F0F0, the glow's third light, is unbound

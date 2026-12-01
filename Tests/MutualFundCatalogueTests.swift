@@ -308,22 +308,10 @@ final class MutualFundCatalogueTests: XCTestCase {
         XCTAssertNotNil(UIImage(named: "MFRegularClose"))
     }
 
-    /// The fund page's three tab icons are there
+    /// The fund page's two tab icons are there
     func testTheFundPagesTabIcons() {
-        for name in ["MFDetailTabMarket", "MFDetailTabForYou", "MFDetailTabResearch"] {
+        for name in ["MFDetailTabMarket", "MFDetailTabResearch"] {
             XCTAssertNotNil(UIImage(named: name), "\(name) is missing")
-        }
-    }
-
-    /// What "For you" on a fund's page draws with is there: its drawings, and the two houses' logos
-    func testTheFundPagesForYou() {
-        for name in ["SummaryRiskIcon", "SummaryGoalsIcon", "MFRegularChevron", "MFHouseChevron"] {
-            XCTAssertNotNil(UIImage(named: name), "\(name) is missing")
-        }
-        for house in ["LIC Mutual Fund", "Axis Mutual Fund"] {
-            let logo = MutualFundCatalogue.logos[house]
-            XCTAssertNotNil(logo, "\(house) has no logo")
-            XCTAssertNotNil(logo.flatMap { UIImage(named: $0) }, "\(house)'s logo is missing")
         }
     }
 
@@ -635,13 +623,12 @@ final class MutualFundCatalogueTests: XCTestCase {
         XCTAssertEqual(parts.reduce(0, +), FundsHomeHeroGround.height, accuracy: 0.1)
     }
 
-    /// The dial under each of the page's tabs: whole under "Market", zoomed into its ring under "For you", and
-    /// taken apart under "Research". The ring is the same ring each way, with the lime inside its white whatever
+    /// The dial under each of the page's two tabs, whole under "Market" and taken apart under "Research", and
+    /// zoomed into its ring, which no tab shows now. The ring is the same ring each way, with the lime inside its white whatever
     /// the score, at rest and on the way from one to another; apart, each part is under the last, tilted back
     func testTheDialUnderTheTabs() {
         XCTAssertEqual(FundRankBadge.Showing.under(tab: 0), .rank)
-        XCTAssertEqual(FundRankBadge.Showing.under(tab: 1), .score)
-        XCTAssertEqual(FundRankBadge.Showing.under(tab: 2), .parts)
+        XCTAssertEqual(FundRankBadge.Showing.under(tab: 1), .parts)
         XCTAssertEqual(FundRankBadge.Showing.rank.height, 218)
         XCTAssertEqual(FundRankBadge.Showing.score.height, 218)
         XCTAssertEqual(FundRankBadge.Showing.parts.height, 321)
