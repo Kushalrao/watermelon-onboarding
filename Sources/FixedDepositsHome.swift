@@ -7,6 +7,12 @@ import SwiftUI
 struct FixedDepositsHomeView: View {
     var onBack: () -> Void = {}
 
+    /// `startsOnYours` opens it on "Your deposits" (from the app's Portfolio tab)
+    init(startsOnYours: Bool = false, onBack: @escaping () -> Void = {}) {
+        self.onBack = onBack
+        _showsYours = State(initialValue: startsOnYours)
+    }
+
     /// The bank whose page is pushed over this one
     @State private var openedBank: FixedDepositsView.Deposit?
     /// One of your own deposits, opened from "Your deposits"
@@ -105,7 +111,7 @@ struct FixedDepositsHomeView: View {
 
     /// The four deposits drawn in the frame
     /// The "Your deposits" side of the switch
-    @State private var showsYours = false
+    @State private var showsYours: Bool
     /// The banks' cards have started to show, so the bar offers "Compare returns"
     @State private var banksInView = false
     /// The compare sheet is up; and the amount compared on, once calculated

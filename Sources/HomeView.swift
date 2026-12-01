@@ -2,8 +2,15 @@ import SwiftUI
 
 /// Figma: "iPhone 14 Plus - 262" (node 928:18365) — the Chats home page.
 /// Tapping "Investments portfolio" or a chat opens the fund page.
+/// Under the app's tabs (the Chats tab) it shows the chats alone: the quick-access circles and their card are
+/// left out, and the list starts under the title.
 struct HomeView: View {
     var onOpenFund: () -> Void = {}
+    @Environment(\.underAppTabs) private var underAppTabs
+
+    /// How far up the chats are without the circles over them: "Last week" starts 127 from the top, where the
+    /// homepage has its first heading
+    private var lift: CGFloat { underAppTabs ? 482 + HomeCategory.growth * 2 - 127 : 0 }
 
     var body: some View {
         GeometryReader { geo in
@@ -18,6 +25,7 @@ struct HomeView: View {
                             .foregroundStyle(Color.ink)
                             .at(15, 63)
 
+                        if !underAppTabs {
                         // White container behind the quick-access circles (938:19814)
                         RoundedRectangle(cornerRadius: 37, style: .continuous)
                             .fill(Color.white)
@@ -31,21 +39,23 @@ struct HomeView: View {
                             }
                             .at(category.center.x - 62, category.center.y - HomeCategory.diameter / 2)
                         }
+                        }
 
                         Text("Last week")
                             .font(FigmaFont.walsheimMedium(23))
                             .foregroundStyle(Color.black)
-                            .at(15, 482 + HomeCategory.growth * 2)
+                            .at(15, 482 + HomeCategory.growth * 2 - lift)
 
                         VStack(spacing: 5) {
                             ForEach(ChatPreview.all) { chat in
                                 ChatRow(chat: chat, action: onOpenFund)
                             }
                         }
-                        .at(15, 528 + HomeCategory.growth * 2)
+                        .at(15, 528 + HomeCategory.growth * 2 - lift)
                     }
                     // Room below the last chat for the floating nav
-                    .frame(width: 390, height: 1040, alignment: .topLeading)
+                    // Under the app's tabs the advisor's pill is over the bar, and the last chat clears both
+                    .frame(width: 390, height: 1040 + (underAppTabs ? 60 : 0) - lift, alignment: .topLeading)
                     .clipped()
                     .frame(maxWidth: .infinity)
                 }
@@ -270,8 +280,14 @@ struct HomeNavBar: View {
     /// Each SVG's size and where the pill sits inside it
     var leftArt = CGRect(x: -38, y: -35, width: 290, height: 139)
     var rightArt = CGRect(x: -38, y: -35, width: 196, height: 139)
+    /// Under the app's tabs (`AppTabsView`) their bar is at the foot of the page, and this one isn't drawn
+    @Environment(\.underAppTabs) private var underAppTabs
 
     var body: some View {
+        if !underAppTabs { pills }
+    }
+
+    private var pills: some View {
         ZStack(alignment: .topLeading) {
             Image(left)
                 .resizable()

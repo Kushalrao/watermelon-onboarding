@@ -6,6 +6,21 @@ import SwiftUI
 /// It also carries the fund page's two ways of asking about a widget, for any view marked `askable(_:)` inside
 /// the page: hold it to lift it out with questions, or swipe it right to send it to the composer as context.
 private struct AdvisorBar: ViewModifier {
+    /// The pill is drawn at rest. A mutual fund's page has a bar of its own ("Ask advisor" and "Start SIP") and
+    /// borrows only the composer, which then comes out of that bar's pill, and the hold.
+    var restingPill = true
+    /// How far above the foot of the screen the pill's top is: the pill is 53 tall and sits 13 above the home
+    /// indicator's 34
+    var pillRise: CGFloat = 100
+    /// How far in from the screen's sides the pill and its mic rest, where they share their edges with the app's tabs
+    var pillInset: CGFloat? = nil
+    /// A tap on the pill at rest does this instead of bringing up the composer; it is told where the pill is on
+    /// screen. The app's tabs open the chat window out of it
+    var onPillTap: ((CGRect) -> Void)? = nil
+    /// The foot is being carried from one page to another, a likeness of this pill with it, and this one is not
+    /// drawn meanwhile: it goes and comes back at once, under the likeness
+    var carried = false
+
     @State private var isComposing = false
     @State private var composeProgress: CGFloat = 0
     @State private var text = ""
@@ -26,12 +41,12 @@ private struct AdvisorBar: ViewModifier {
     @State private var appeared = Date()
 
     private static let transition = Animation.spring(response: 0.5, dampingFraction: 0.86)
-    /// The pill is 53 tall and sits 13 above the home indicator's 34
-    private static let pillRise: CGFloat = 100
 
     func body(content: Content) -> some View {
         content
-            .environment(\.askAbout, AskAbout(held: heldWidget?.context, hold: hold, send: { open(with: $0) }))
+            .environment(\.askAbout, AskAbout(held: heldWidget?.context, hold: hold, send: { open(with: $0) }, open: { open(with: nil) }))
+            // A fund's page takes its own bar out of the way while the composer is up
+            .transformPreference(FundFootCoveredKey.self) { $0 = $0 || (!restingPill && isComposing) }
             .environment(\.advisorBarActionTaps, actionTaps)
             .overlay {
                 GeometryReader { geo in
@@ -43,12 +58,20 @@ private struct AdvisorBar: ViewModifier {
                             keyboardHeight: keyboard.height,
                             isComposing: isComposing,
                             context: composerContext,
-                            pillTop: geo.size.height - Self.pillRise,
+                            pillTop: geo.size.height - pillRise,
+                            restInset: pillInset,
                             action: actionTitle.map { title in (title, { Haptics.tap(); actionTaps += 1 }) },
                             stacked: stacked,
-                            onOpen: { open(with: nil) },
+                            onOpen: {
+                                guard let onPillTap else { return open(with: nil) }
+                                Haptics.tap()
+                                let inset = pillInset ?? 17
+                                onPillTap(CGRect(x: inset, y: geo.size.height - pillRise, width: pillInset == nil ? 294 : geo.size.width - 2 * inset - 62, height: 53))
+                            },
                             onClose: close
                         )
+                        .opacity(restingPill ? 1 : min(1, composeProgress * 5))
+                        .allowsHitTesting(restingPill || isComposing)
                         // Above everything: while a widget is held, a tap anywhere else puts it back
                         HeldWidgetLayer(
                             frame: heldWidget?.frame,
@@ -64,6 +87,9 @@ private struct AdvisorBar: ViewModifier {
                 .opacity(hidden ? 0 : 1)
                 .allowsHitTesting(!hidden)
                 .animation(.easeOut(duration: 0.2), value: hidden)
+                .opacity(carried ? 0 : 1)
+                .allowsHitTesting(!carried)
+                .transaction(value: carried) { $0.animation = nil }
             }
             .onPreferenceChange(AdvisorBarHiddenKey.self) { hidden = $0 }
             .onPreferenceChange(AdvisorBarActionKey.self) { title in
@@ -136,6 +162,8 @@ struct AskAbout {
     var held: FundContext?
     var hold: (FundContext, CGRect) -> Void = { _, _ in }
     var send: (FundContext) -> Void = { _ in }
+    /// Opens the composer with nothing attached
+    var open: () -> Void = {}
 }
 
 /// Set by a page that wants its own button beside the advisor pill: the button's title
@@ -199,6 +227,23 @@ struct AdvisorBarActionListener: View {
 extension View {
     /// Pins the "Ask your advisor" pill to the foot of the page
     func advisorBar() -> some View { modifier(AdvisorBar()) }
+
+    /// The pill with its top `pillRise` above the foot of the screen and, with a `pillInset`, it and its mic that
+    /// far in from the screen's sides: over a bar of tabs at the foot, and back in its own place without one
+    func advisorBar(pillRise: CGFloat, pillInset: CGFloat?, carried: Bool = false) -> some View {
+        modifier(AdvisorBar(pillRise: pillRise, pillInset: pillInset, carried: carried))
+    }
+
+    /// The same pill over something else at the foot of the page (the app's tabs), its top `pillRise` above the
+    /// foot of the screen, and it and its mic `pillInset` in from the screen's sides. A tap on it does `onPillTap`,
+    /// which is told where the pill is on screen, instead of bringing up the composer
+    func advisorBar(pillRise: CGFloat, pillInset: CGFloat, carried: Bool = false, onPillTap: @escaping (CGRect) -> Void) -> some View {
+        modifier(AdvisorBar(pillRise: pillRise, pillInset: pillInset, onPillTap: onPillTap, carried: carried))
+    }
+
+    /// The advisor's composer and the hold for a page that draws its own bar: nothing is drawn at rest, and the
+    /// composer comes out of where that bar's pill is, `pillRise` above the foot of the screen
+    func advisorComposer(pillRise: CGFloat) -> some View { modifier(AdvisorBar(restingPill: false, pillRise: pillRise)) }
 
     /// Hold to lift this widget out with questions; swipe it right to ask about it. Needs `advisorBar()` above it.
     func askable(_ context: FundContext) -> some View { modifier(Askable(context: context)) }

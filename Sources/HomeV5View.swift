@@ -11,6 +11,10 @@ import SwiftUI
 /// The four patterns are drawn in white on black cards; the gear sits in its own grey studio.
 struct HomeV5View: View {
     var onOpenFund: () -> Void = {}
+    @Environment(\.underAppTabs) private var underAppTabs
+    /// The advisor's actions that haven't been put away, and how tall their column is
+    @State private var advisories = AdvisoryAction.all
+    @State private var advisoryHeight: CGFloat = 0
 
     // Pull-down search: how far the page is pulled past the top, and whether search is open
     @State private var pull: CGFloat = 0
@@ -40,7 +44,11 @@ struct HomeV5View: View {
 
             ZStack(alignment: .topLeading) {
                 let cardWidth = (geo.size.width - 2 * Self.pagePadding - Self.columnGap) / 2
-                let gridBottom = 175 + 2 * Self.tileHeight(cardWidth) + Self.rowGap
+                // Where the widgets end, or the advisor's actions under the app's tabs; with every action put away,
+                // what is under them starts where their heading was
+                let gridBottom = underAppTabs
+                    ? (advisories.isEmpty ? 99 : 175 + advisoryHeight)
+                    : 175 + 2 * Self.tileHeight(cardWidth) + Self.rowGap
                 ScrollView(showsIndicators: false) {
                     ZStack(alignment: .topLeading) {
                         HomeV3Blobs()
@@ -51,6 +59,32 @@ struct HomeV5View: View {
                             .frame(height: 39)
                             .at(17, 67)
 
+                        if underAppTabs {
+                            // The way to the profile, level with the greeting, at the trailing edge
+                            ProfileButton()
+                                .at(geo.size.width - Self.pagePadding - 44, 65)
+                            // Under the app's tabs the advisor's actions have the pinned widgets' place: cards that
+                            // can be put away, with what is under them closing up
+                            if !advisories.isEmpty {
+                                Text("From your advisor")
+                                    .font(FigmaFont.walsheimMedium(23))
+                                    .foregroundStyle(Color.black)
+                                    .frame(height: 29)
+                                    .at(15, 127)
+                                    .transition(.opacity)
+                            }
+                            AdvisoryActions(actions: $advisories)
+                                .frame(width: geo.size.width - 2 * Self.pagePadding)
+                                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                                    // As tall as they are from the start; after that, with the card that goes
+                                    if advisoryHeight == 0 {
+                                        advisoryHeight = height
+                                    } else {
+                                        withAnimation(AdvisoryActions.settle) { advisoryHeight = height }
+                                    }
+                                }
+                                .at(Self.pagePadding, 175)
+                        } else {
                         Text("Pinned")
                             .font(FigmaFont.walsheimMedium(23))
                             .foregroundStyle(Color.black)
@@ -75,6 +109,7 @@ struct HomeV5View: View {
                         // Two columns that fit the screen: 15pt page padding, 15pt between columns, 19pt between rows.
                         widgetGrid(cardWidth)
                         .at(Self.pagePadding, 175)
+                        }
 
                         Text("Last week")
                             .font(FigmaFont.walsheimMedium(23))
@@ -90,7 +125,8 @@ struct HomeV5View: View {
                         .at(15, gridBottom + 74)
                     }
                     // Room below the last chat for the floating nav
-                    .frame(width: geo.size.width, height: gridBottom + 530, alignment: .topLeading)
+                    // Under the app's tabs the advisor's pill is over the bar, and the last chat clears both
+                    .frame(width: geo.size.width, height: gridBottom + 530 + (underAppTabs ? 60 : 0), alignment: .topLeading)
                     .clipped()
                     // While pulling, the content eases back a touch. Scaled inside the scroll view, so the drag
                     // under the finger isn't thrown off.

@@ -6,6 +6,10 @@ struct ChatSource: Equatable {
     var fill: Color
     /// A brand-new conversation: no history, the agent opens it
     var fresh = false
+    /// In a brand-new conversation, the agent opens it; without it the chat stays empty
+    var greets = true
+    /// The chat's field is being typed in once the page is open
+    var focuses = false
 }
 
 private struct OpenMoodDialKey: EnvironmentKey {

@@ -51,4 +51,11 @@ enum Haptics {
 
     /// Picker / chip / button taps.
     static func tap() { selection.selectionChanged() }
+
+    /// A tab of the app's own bar (Homepage · Portfolio · Chats) chosen: a firm knock, stronger than a tab inside
+    /// a part of the app
+    static func tabTop() { medium.impactOccurred(intensity: 1) }
+
+    /// A tab inside a part of the app chosen (the mutual funds' All · Portfolio · For you): a light tick
+    static func tabInner() { light.impactOccurred(intensity: 0.6) }
 }
