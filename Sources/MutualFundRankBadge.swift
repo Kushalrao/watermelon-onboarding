@@ -12,9 +12,8 @@ import UIKit
 /// The frame makes this of pictures (the dial and the rank's numeral) and vectors (the ring). Here all of it is
 /// drawn: every part's place, size and colour is measured off the frame's picture of the dial (1254 px across)
 /// and its render of the whole at four times its size, and the rank's "1" is the picture's own outline, traced.
-/// The frame sets the score in Syncopate Bold, which the app does not have: it is in the system's own face at its
-/// widest and heaviest, as tall as the frame's. A rank other than 1 is in Superclarendon Black, the system's
-/// nearest to the picture's numeral.
+/// The owner asked for the dial's lettering in GT Walsheim Medium: a rank other than 1, the score, "FUND RANK",
+/// "SCORE" and "SWISS MADE".
 ///
 /// As the page comes in, the dial comes in as the badge did, a ripple going inwards: the dial, then its markers,
 /// then the ring, then the lime going round as the score rolls in, and last the rank, in the system's changing
@@ -360,14 +359,22 @@ struct FundRankBadge: View {
         // at that end
         let lime = reached > 3 ? FundDial.limeSweep(score: score) : 0
         return ZStack {
-            // The ring in its edge's grey, casting its shadow, and the white inside the edge
-            FundDial.Band(inner: its.inner, outer: its.outer, from: its.from, sweep: its.sweep)
-                .fill(FundDial.Ink.ringEdge)
-                .shadow(color: FundDial.Ink.ringShadow.opacity(its.shadow / 0.25), radius: 2, x: 0, y: 4) // Gap: the ring's 0 4 4 at 25%, which is not a Shadow style. ds-lint-ignore: no_raw_shadow
-            FundDial.Band(inner: its.inner + FundDial.ringEdge, outer: its.outer - FundDial.ringEdge, from: its.from + its.edgeTurn, sweep: its.sweep - its.edgeTurn * 2)
-                .fill(FundDial.Ink.ring)
-            FundDial.Band(inner: its.limeInner, outer: its.limeOuter, from: its.limeFrom(lime), sweep: lime)
-                .fill(FundDial.Ink.lime)
+            if FundDial.glowingRing {
+                FundDial.GlowRing(
+                    inner: its.inner, outer: its.outer, from: its.from, sweep: its.sweep, edgeTurn: its.edgeTurn,
+                    limeInner: its.limeInner, limeOuter: its.limeOuter, limeAt: its.limeAt, growsBack: its.limeGrowsBack,
+                    lime: lime, shadow: its.shadow
+                )
+            } else {
+                // The ring in its edge's grey, casting its shadow, and the white inside the edge
+                FundDial.Band(inner: its.inner, outer: its.outer, from: its.from, sweep: its.sweep)
+                    .fill(FundDial.Ink.ringEdge)
+                    .shadow(color: FundDial.Ink.ringShadow.opacity(its.shadow / 0.25), radius: 2, x: 0, y: 4) // Gap: the ring's 0 4 4 at 25%, which is not a Shadow style. ds-lint-ignore: no_raw_shadow
+                FundDial.Band(inner: its.inner + FundDial.ringEdge, outer: its.outer - FundDial.ringEdge, from: its.from + its.edgeTurn, sweep: its.sweep - its.edgeTurn * 2)
+                    .fill(FundDial.Ink.ring)
+                FundDial.Band(inner: its.limeInner, outer: its.limeOuter, from: its.limeFrom(lime), sweep: lime)
+                    .fill(FundDial.Ink.lime)
+            }
         }
         .frame(width: Self.side, height: Self.side)
         .scaleEffect(x: its.place.scale, y: its.place.scale * its.place.squash)
@@ -376,10 +383,9 @@ struct FundRankBadge: View {
 
     /// 433:5159: the score, which rolls in from nothing as the lime goes round
     private func scoreView(_ at: FundDial.Places) -> some View {
-        // Gap: Syncopate Bold 21/37 in the frame, which the app does not have; the system's face at its widest and
-        // heaviest here, 20 so that its figures are as tall as the frame's (14.2), which has no text style
+        // Gap: in the rank's face, as the owner asked, its figures as tall as the frame's (14.2); no text style
         Text(verbatim: String(format: "%.1f", reached > 3 ? score : 0)) // ds-lint-ignore: no_raw_text
-            .font(.system(size: 20, weight: .heavy).width(.expanded)) // ds-lint-ignore: no_hand_set_type
+            .font(.custom(FundDial.rankFace, fixedSize: FundDial.scoreSize)) // ds-lint-ignore: no_hand_set_type
             .foregroundStyle(ColorScale.contentPrimary)
             .contentTransition(.numericText(value: reached > 3 ? score : 0))
             .fixedSize()
@@ -405,11 +411,10 @@ struct FundRankBadge: View {
                     .opacity(reached > 4 ? 1 : 0)
                     .transition(.opacity.combined(with: .scale(scale: 0.8)))
             } else {
-                // Gap: Superclarendon Black 45, whose figures are as tall as the frame's numeral (32.4), which has
-                // no text style. A rank of two figures (there are 25 at most) is set at 32, to go between the
-                // markers either side of twelve as the one figure does
+                // Gap: GT Walsheim Medium at `FundDial.rankSize`, its figures as tall as the frame's numeral (32.4),
+                // which has no text style
                 Text(verbatim: String(rank.prefix(showing == .rank ? digitsShown : rank.count))) // ds-lint-ignore: no_raw_text
-                    .font(.custom(FundDial.rankFace, fixedSize: rank.count > 1 ? 32 : 45)) // ds-lint-ignore: no_hand_set_type
+                    .font(.custom(FundDial.rankFace, fixedSize: FundDial.rankSize(rank))) // ds-lint-ignore: no_hand_set_type
                     .foregroundStyle(FundDial.Ink.rank)
                     .contentTransition(.numericText(value: Double(Int(rank) ?? 0)))
                     .fixedSize()
@@ -706,11 +711,22 @@ enum FundDial {
     /// The minutes' numerals: 6.05 hundredths tall, a line of 0.8, their middles 93.55 out and a little further
     /// at the top than at the foot
     static let numeral = (height: 6.05 * unit, wide: 6.3 * unit, one: 2.3 * unit, gap: 1.45 * unit, line: CGFloat(0.8), out: 93.55 * unit, lean: 0.65 * unit)
+    /// The owner asked for the dial without its numbers: `true` puts the minutes' numerals back
+    static let numbered = false
+    /// Without the numbers there is nothing in the gaps the picture's ticks leave for them, so the ticks go all
+    /// the way round, one every minute's six degrees, which is as far apart as the picture's are
+    static let evenTicks: [Double] = stride(from: 0.0, to: 360, by: 6).map { $0 }
     /// Where the picture's numerals are, 60 first, in degrees round from the top
     static let numerals: [Double] = [0.25, 31.9, 61.5, 90.0, 119.3, 148.9, 179.9, 210.6, 240.3, 269.9, 299.0, 328.1]
     /// "SWISS" and "MADE": letters 2.8 hundredths tall, 84.4 out, their middles 14.3 degrees either side of the
     /// foot, over 9.7 and 8.7 degrees
-    static let lettering = (out: 84.4 * unit, size: CGFloat(3.4), swiss: (at: 194.35, over: 10.6), made: (at: 165.75, over: 9.5))
+    static let lettering = (out: 84.4 * unit, size: CGFloat(3.4), rankSize: CGFloat(3.4), swiss: (at: 194.35, over: 10.6), made: (at: 165.75, over: 9.5))
+    /// An experiment the owner asked for, off a picture they shared: the dial's middle lifted off it as a knob
+    /// is, a plain disc inside the minute track casting a soft shadow down onto the track, which stays as it is
+    /// to say the dial turns. `false` puts back the flat dial.
+    static let liftedMiddle = true
+    /// The lifted middle: as far out as leaves the ticks clear, lit from above, with a close shadow and a wide one
+    static let lifted = (radius: CGFloat(82.4), close: (radius: CGFloat(1.2), down: CGFloat(1)), wide: (radius: CGFloat(6.5), down: CGFloat(6)))
     /// The hole: 6.4 hundredths across its radius, with a rim
     static let hole = (radius: 6.4 * unit, rim: CGFloat(0.4))
 
@@ -740,7 +756,8 @@ enum FundDial {
     // The ring (541:11235, 541:11236; 433:5160 before them), about a point 32.7 under the dial's middle, where it
     // is over the markers at the dial's foot
     static let ringMiddle = CGPoint(x: 99.5, y: 131.2)
-    static let ringInner: CGFloat = 31.6
+    /// The glowing ring is thicker, as the owner's picture is: it goes further in, to 27
+    static let ringInner: CGFloat = glowingRing ? 27 : 31.6
     static let ringOuter: CGFloat = 43.0
     /// The grey edge inside the ring's outline, and how far round that is at the ring's ends, in degrees
     static let ringEdge: CGFloat = 1.53
@@ -748,6 +765,10 @@ enum FundDial {
     /// The ring goes from 41.5 degrees past the top round to 317.5, clockwise: it is open over 84 at the top
     static let ringStart = 41.5
     static let ringSweep = 276.0
+    /// An experiment the owner asked for, off a picture they shared: the ring as a white rim round a channel, the
+    /// score a green band in it with rounded corners, lit toward its outside, its light going on along the
+    /// channel past its end. `false` puts back the frame's ring, its lime flat inside a grey edge.
+    static let glowingRing = true
     /// The lime, inside the ring's edge
     static let limeInner: CGFloat = 32.6
     static let limeOuter: CGFloat = 41.8
@@ -927,14 +948,15 @@ enum FundDial {
     }
 
     // The rank and the score
-    /// The rank's numeral: 22.6 × 32.4, its middle here: up against the top of the dial, over the "60" (541:11228)
+    /// The rank's numeral: 22.6 × 32.4, its middle here: up against the top of the dial, over the "60" (541:11228).
+    /// With the middle lifted the rank is on it, under the "60", and not over the minute track
     static let rankSize = CGSize(width: 22.6, height: 32.4)
-    static let rankMiddle = CGPoint(x: 99.7, y: 20.3)
+    static let rankMiddle = CGPoint(x: 99.7, y: liftedMiddle ? 38.5 : 20.3)
     /// The score, over the dial's middle (541:11229)
     static let scoreMiddle = CGPoint(x: 99.9, y: 96.6)
     /// Where the three were before 541:11225, which the dial as a picture still has (437:7139): the ring higher,
     /// with the score over it and the rank under the "60"
-    static let pictured = (ring: CGPoint(x: 100.3, y: 108.2), rank: CGPoint(x: 100.56, y: 31.8), score: CGPoint(x: 100.4, y: 73.5))
+    static let pictured = (ring: CGPoint(x: 100.3, y: 108.2), rank: CGPoint(x: 100.56, y: liftedMiddle ? 36 : 31.8), score: CGPoint(x: 100.4, y: 73.5))
 
     // The words on the dial (541:11237, 541:11238) and the line round it (541:11226), measured off the frame's
     // render at four times its size and brought to the dial's own 200 (the frame has the dial at 196.25)
@@ -952,13 +974,16 @@ enum FundDial {
     /// The line round the dial: an ellipse a hair taller than wide, open over the top where "FUND RANK" is,
     /// 39.5 degrees either side
     static let bezel = (middle: CGPoint(x: 100.6, y: 100.8), across: CGFloat(106.2), down: CGFloat(107.3), open: 39.5, line: CGFloat(1.05))
-    /// The faces the words are in: the frame's are a serif and a sans of its own, which the app does not have
-    static let rankWordFace = UIFont(name: "RecklessStandardS-TRIAL-Regular", size: 100) ?? UIFont.systemFont(ofSize: 100)
-    static let scoreWordFace = UIFont(name: "GTWalsheimTrial-Md", size: 100) ?? UIFont.systemFont(ofSize: 100, weight: .medium)
-    /// The system's face nearest the picture's numeral, for a rank other than 1
-    static let rankFace: String = {
-        ["Superclarendon-Black", "Rockwell-Bold", "Georgia-Bold"].first { UIFont(name: $0, size: 12) != nil } ?? "Georgia-Bold"
-    }()
+    /// The faces the words are in: the owner asked for all of the dial's lettering in the rank's own face
+    static let rankWordFace = UIFont(name: rankFace, size: 100) ?? UIFont.systemFont(ofSize: 100, weight: .medium)
+    static let scoreWordFace = rankWordFace
+    /// The score's size in the rank's face: its figures as tall as the frame's (14.2)
+    static let scoreSize: CGFloat = 20
+    /// The dial's one face, for a rank other than 1 and all its lettering: GT Walsheim Medium, as the owner asked
+    static let rankFace = "GTWalsheimTrial-Md"
+    /// A rank's size: one figure as tall as the picture's numeral (32.4), two at 34 to go between the markers
+    /// either side of twelve as the one figure does
+    static func rankSize(_ rank: String) -> CGFloat { rank.count > 1 ? 34 : 46 }
 
     /// The dial's own colours, none of which has a token
     enum Ink {
@@ -966,12 +991,26 @@ enum FundDial {
         static let dialEdge = Color(hex: 0xD6D6D6) // Gap: #D6D6D6, the dial's edge, is unbound
         static let track = Color(hex: 0x111111) // Gap: #111111, the ticks and numerals, is unbound
         static let holeFill = Color(hex: 0xFEFEFE) // Gap: #FEFEFE, the hole, is unbound
+        static let liftedTop = Color(hex: 0xFFFFFF) // Gap: white, the lifted middle where the light is on it, is unbound
+        static let liftedFoot = Color(hex: 0xF4F4F4) // Gap: #F4F4F4, the lifted middle at its foot, is unbound
+        static let liftedEdge = Color.white.opacity(0.9) // Gap: white 90%, the light line round the lifted middle, is unbound
+        static let liftedShadow = Color.black.opacity(0.2) // Gap: black 20%, the wide shadow under the lifted middle, is unbound
+        static let liftedClose = Color.black.opacity(0.14) // Gap: black 14%, the close shadow round the lifted middle, is unbound
         static let holeRim = Color(hex: 0xB0B0B0) // Gap: #B0B0B0, the hole's rim, is unbound
         static let rank = Color(hex: 0x1A1A1A) // Gap: #1A1A1A, the rank's numeral, is unbound
         static let ring = Color(hex: 0xFFFFFF) // Gap: the ring's white is the picture's, not the widget surface
         static let ringEdge = Color(hex: 0xBBBBBB) // Gap: #BBBBBB, the ring's edge, is unbound
         static let ringShadow = Color.black.opacity(0.25) // Gap: black 25%, the ring's shadow, is unbound
         static let lime = Color(hex: 0xB1FD00) // Gap: #B1FD00, the ring's lime, is unbound
+        static let glowDeep = Color(hex: 0x38C26C) // Gap: #38C26C, the glowing ring's green at its inside, is unbound
+        static let glowMid = Color(hex: 0x47E05A) // Gap: #47E05A, the glowing ring's green, is unbound
+        static let glowBright = Color(hex: 0x58EE58) // Gap: #58EE58, the glowing ring's green at its outside, is unbound
+        static let glowTip = Color(hex: 0xA5FFA0) // Gap: #A5FFA0, the light at the glowing ring's end, is unbound
+        static let channel = Color(hex: 0xF2F2F3) // Gap: #F2F2F3, the channel the glowing ring is in, is unbound
+        static let channelShade = Color.black.opacity(0.42) // Gap: black 42%, the shadow the rim casts into the channel, is unbound
+        static let channelWall = Color.black.opacity(0.3) // Gap: black 30%, the shade at the channel's walls, is unbound
+        static let channelLight = Color.white // Gap: white, which a shadow laid over the channel is cast on, is unbound
+        static let channelTick = Color(hex: 0xB4B6B4) // Gap: #B4B6B4, the marks along the channel, is unbound
         static let frameLit = Color(hex: 0xFFFFFF) // Gap: a marker's frame where the light catches it, unbound
         static let frameMid = Color(hex: 0xE9EBEE) // Gap: a marker's frame, unbound
         static let frameShade = Color(hex: 0xA4A9B0) // Gap: a marker's frame in shade, unbound
@@ -1018,7 +1057,7 @@ enum FundDial {
 
                 // Four ticks between one numeral and the next, where the picture has them
                 var marks = Path()
-                for degrees in ticks {
+                for degrees in numbered ? ticks : evenTicks {
                     let inner = tick.inner + unit * CGFloat(max(0, cos(degrees * .pi / 180)))
                     marks.move(to: point(out: inner, degrees: degrees))
                     marks.addLine(to: point(out: inner + tick.long, degrees: degrees))
@@ -1027,7 +1066,7 @@ enum FundDial {
 
                 // 60 at the top, then 5 to 55: upright to the rim over the top half and at three and nine, and
                 // turned to be read over the foot
-                for five in 0..<12 {
+                for five in 0..<12 where numbered {
                     let degrees = numerals[five]
                     let overFoot = degrees > 95 && degrees < 265
                     var place = context
@@ -1038,8 +1077,28 @@ enum FundDial {
                     place.stroke(figures, with: .color(Ink.track), style: StrokeStyle(lineWidth: numeral.line, lineCap: .butt, lineJoin: .round))
                 }
 
+                // The middle, lifted: its shadows fall on the track under it, wide and soft below and close all
+                // round, and it is lit from above with a light line round its edge
+                if liftedMiddle {
+                    let knob = Path(ellipseIn: CGRect(x: middle.x - lifted.radius, y: middle.y - lifted.radius, width: lifted.radius * 2, height: lifted.radius * 2))
+                    var wide = context
+                    wide.addFilter(.shadow(color: Ink.liftedShadow, radius: lifted.wide.radius, x: 0, y: lifted.wide.down)) // Gap: the picture's wide shadow under the lifted middle, which is not a Shadow style. ds-lint-ignore: no_raw_shadow
+                    wide.fill(knob, with: .color(Ink.liftedFoot))
+                    var close = context
+                    close.addFilter(.shadow(color: Ink.liftedClose, radius: lifted.close.radius, x: 0, y: lifted.close.down)) // Gap: the close shadow round the lifted middle, which is not a Shadow style. ds-lint-ignore: no_raw_shadow
+                    close.fill(knob, with: .color(Ink.liftedFoot))
+                    context.fill(
+                        knob,
+                        with: .linearGradient(
+                            Gradient(colors: [Ink.liftedTop, Ink.liftedFoot]),
+                            startPoint: CGPoint(x: middle.x, y: middle.y - lifted.radius), endPoint: CGPoint(x: middle.x, y: middle.y + lifted.radius)
+                        )
+                    )
+                    context.stroke(knob, with: .color(Ink.liftedEdge), lineWidth: 0.7) // Gap: the light line round the lifted middle is 0.7 thick, not the hairline
+                }
+
                 // "SWISS" and "MADE", either side of the foot, each letter turned to be read
-                let face = UIFont.systemFont(ofSize: FundDial.lettering.size, weight: .medium, width: .expanded)
+                let face = UIFont(name: FundDial.rankFace, size: FundDial.lettering.rankSize) ?? UIFont.systemFont(ofSize: FundDial.lettering.rankSize, weight: .medium)
                 for (word, its) in [("SWISS", FundDial.lettering.swiss), ("MADE", FundDial.lettering.made)] where lettering > 0.01 {
                     let letters = Array(word)
                     // Each letter as wide as it is, and the room between them such that the word goes as far
@@ -1056,9 +1115,9 @@ enum FundDial {
                         let at = point(out: FundDial.lettering.out, degrees: degrees)
                         spot.translateBy(x: at.x, y: at.y)
                         spot.rotate(by: .degrees(degrees - 180))
-                        // The system's face at its widest: the picture's letters are 2.7 tall
+                        // In the rank's face, its capitals as tall as the system face's were (2.4)
                         let drawn = Text(verbatim: String(letter)) // ds-lint-ignore: no_raw_text
-                            .font(.system(size: FundDial.lettering.size, weight: .medium).width(.expanded)) // ds-lint-ignore: no_hand_set_type
+                            .font(.custom(FundDial.rankFace, fixedSize: FundDial.lettering.rankSize)) // ds-lint-ignore: no_hand_set_type
                             .foregroundStyle(Ink.track)
                         spot.draw(drawn, at: .zero, anchor: .center)
                     }
@@ -1112,22 +1171,28 @@ enum FundDial {
                     ArcWord(word: scoreWord.letters, at: scoreWord.at, about: scoreWord.about, out: scoreWord.out, tall: scoreWord.tall, face: scoreWordFace)
                 }
                 ZStack {
-                    Band(inner: ringInner, outer: ringOuter, from: ringStart, sweep: ringSweep)
-                        .fill(Ink.ringEdge)
-                        .shadow(color: Ink.ringShadow, radius: 2, x: 0, y: 4) // Gap: the ring's 0 4 4 at 25%, which is not a Shadow style. ds-lint-ignore: no_raw_shadow
-                    Band(inner: ringInner + ringEdge, outer: ringOuter - ringEdge, from: ringStart + ringEdgeTurn, sweep: ringSweep - ringEdgeTurn * 2)
-                        .fill(Ink.ring)
-                    Band(inner: limeInner, outer: limeOuter, from: limeStart - lime, sweep: lime)
-                        .fill(Ink.lime)
+                    if glowingRing {
+                        GlowRing(
+                            inner: ringInner, outer: ringOuter, from: ringStart, sweep: ringSweep, edgeTurn: ringEdgeTurn,
+                            limeInner: limeInner, limeOuter: limeOuter, limeAt: limeStart, growsBack: true, lime: lime
+                        )
+                    } else {
+                        Band(inner: ringInner, outer: ringOuter, from: ringStart, sweep: ringSweep)
+                            .fill(Ink.ringEdge)
+                            .shadow(color: Ink.ringShadow, radius: 2, x: 0, y: 4) // Gap: the ring's 0 4 4 at 25%, which is not a Shadow style. ds-lint-ignore: no_raw_shadow
+                        Band(inner: ringInner + ringEdge, outer: ringOuter - ringEdge, from: ringStart + ringEdgeTurn, sweep: ringSweep - ringEdgeTurn * 2)
+                            .fill(Ink.ring)
+                        Band(inner: limeInner, outer: limeOuter, from: limeStart - lime, sweep: lime)
+                            .fill(Ink.lime)
+                    }
                 }
                 .frame(width: FundRankBadge.side, height: FundRankBadge.side)
                 .scaleEffect(scored ? 1 : 0.84)
                 .opacity(scored ? 1 : 0)
                 .position(ringAt)
-                // Gap: Syncopate Bold in the frame, which the app does not have; the system's face at its widest
-                // and heaviest, as on a fund's page
+                // Gap: in the rank's face, as on a fund's page
                 Text(verbatim: String(format: "%.1f", scored ? score : 0)) // ds-lint-ignore: no_raw_text
-                    .font(.system(size: 20, weight: .heavy).width(.expanded)) // ds-lint-ignore: no_hand_set_type
+                    .font(.custom(FundDial.rankFace, fixedSize: FundDial.scoreSize)) // ds-lint-ignore: no_hand_set_type
                     .foregroundStyle(ColorScale.contentPrimary)
                     .contentTransition(.numericText(value: scored ? score : 0))
                     .fixedSize()
@@ -1140,7 +1205,7 @@ enum FundDial {
                             .frame(width: rankSize.width, height: rankSize.height)
                     } else {
                         Text(verbatim: rank) // ds-lint-ignore: no_raw_text
-                            .font(.custom(rankFace, fixedSize: rank.count > 1 ? 32 : 45)) // ds-lint-ignore: no_hand_set_type
+                            .font(.custom(rankFace, fixedSize: rankSize(rank))) // ds-lint-ignore: no_hand_set_type
                             .foregroundStyle(Ink.rank)
                             .fixedSize()
                             .frame(height: rankSize.height)
@@ -1432,6 +1497,196 @@ enum FundDial {
             path.addArc(center: about, radius: outer, startAngle: start, endAngle: end, clockwise: false)
             path.addArc(center: about, radius: inner, startAngle: end, endAngle: start, clockwise: true)
             path.closeSubpath()
+            return path
+        }
+    }
+
+    // MARK: The glowing ring (an experiment)
+
+    /// The ring as the owner's picture has it: a white rim raised off the dial, casting a wide soft shadow, a
+    /// channel sunk in it that the rim casts into, small marks along the channel, and the score as a green band with rounded corners,
+    /// deeper at its inside and brighter at its outside, lighter still at its end, whose light goes on along the
+    /// channel past that end and dies away. Each part goes round with the score as the lime did.
+    struct GlowRing: View {
+        var inner: CGFloat
+        var outer: CGFloat
+        var from: Double
+        var sweep: Double
+        var edgeTurn: Double
+        var limeInner: CGFloat
+        var limeOuter: CGFloat
+        var limeAt: Double
+        var growsBack: Bool
+        var lime: Double
+        var shadow: Double = 0.25
+
+        /// How far round the light goes past the band's end, and how far back along the band its end is lighter
+        private static let glow = 64.0
+        private static let lit = 46.0
+        /// How far short of the channel's ends the band stops, in degrees
+        private static let short = 0.8
+
+        var body: some View {
+            // The band's end that moves with the score, and which way round from it the channel is empty
+            // The rim outside the channel is thick, as the picture's is: a sixth of the ring across
+            let rim = max(ringEdge, (outer - inner) * 0.16)
+            let channel = Band(inner: inner + ringEdge, outer: outer - rim, from: from + edgeTurn, sweep: sweep - edgeTurn * 2)
+            // The band is in the channel, wall to wall, and stops just short of the channel's ends
+            let limeInner = inner + ringEdge, limeOuter = outer - rim
+            let first = max(growsBack ? limeAt - lime : limeAt, from + edgeTurn + Self.short)
+            let last = min(growsBack ? limeAt : limeAt + lime, from + sweep - edgeTurn - Self.short)
+            let tip = growsBack ? first : last
+            // The light past the band's end dies away within what is left of the channel
+            let glow = min(Self.glow, max(0.01, growsBack ? tip - from - edgeTurn : from + sweep - edgeTurn - tip))
+            let band = RoundBand(inner: limeInner, outer: limeOuter, from: first, sweep: lime > 0.01 ? max(0, last - first) : 0, corner: (limeOuter - limeInner) * 0.11)
+            // The picture's depth is in shadows as wide as the ring is, so they are set by its width
+            let wide = outer - inner
+            ZStack {
+                // The rim, raised: its shadow falls wide and soft on the dial under it
+                Band(inner: inner, outer: outer, from: from, sweep: sweep)
+                    .fill(Ink.ring)
+                    .shadow(color: Ink.ringShadow.opacity(shadow / 0.25 * 0.5), radius: wide * 0.1, x: 0, y: wide * 0.08) // Gap: the rim's close shadow, which is not a Shadow style. ds-lint-ignore: no_raw_shadow
+                    .shadow(color: Ink.ringShadow.opacity(shadow / 0.25 * 0.7), radius: wide * 0.34, x: 0, y: wide * 0.3) // Gap: the picture's wide soft shadow under the rim, which is not a Shadow style. ds-lint-ignore: no_raw_shadow
+                    // Not into the ring's middle, which is as high as the rim is
+                    .mask(Outside(hole: inner).fill(style: FillStyle(eoFill: true)))
+                channel.fill(Ink.channel)
+                // The band's light going on past its end, drawn from the top and turned to the end
+                Band(inner: limeInner, outer: limeOuter, from: -glow, sweep: glow)
+                    .fill(
+                        AngularGradient(
+                            stops: [
+                                .init(color: Ink.glowMid.opacity(0), location: 0), .init(color: Ink.glowMid.opacity(0.16), location: 0.45),
+                                .init(color: Ink.glowMid.opacity(0.62), location: 1),
+                            ],
+                            center: .center, startAngle: .degrees(-90 - glow), endAngle: .degrees(-90)
+                        )
+                    )
+                    .scaleEffect(x: growsBack ? 1 : -1)
+                    .rotationEffect(.degrees(tip))
+                    .opacity(lime > 0.01 ? 1 : 0)
+                    .mask(channel)
+                ChannelMarks(inner: inner + ringEdge, outer: outer - rim, from: from + edgeTurn, sweep: sweep - edgeTurn * 2)
+                    .fill(Ink.channelTick)
+                band.fill(
+                    RadialGradient(
+                        stops: [.init(color: Ink.glowDeep, location: 0), .init(color: Ink.glowMid, location: 0.55), .init(color: Ink.glowBright, location: 1)],
+                        center: .center, startRadius: limeInner, endRadius: limeOuter
+                    )
+                )
+                // Lighter toward the end that moves
+                Band(inner: limeInner, outer: limeOuter, from: 0, sweep: Self.lit)
+                    .fill(
+                        AngularGradient(
+                            stops: [.init(color: Ink.glowTip.opacity(0.6), location: 0), .init(color: Ink.glowTip.opacity(0), location: 1)],
+                            center: .center, startAngle: .degrees(-90), endAngle: .degrees(-90 + Self.lit)
+                        )
+                    )
+                    .scaleEffect(x: growsBack ? 1 : -1)
+                    .rotationEffect(.degrees(tip))
+                    .mask(band)
+                // The channel is sunk under the rim, which casts into it over the band too: a soft shadow under
+                // the edge above, and a finer one all the way round where the channel's walls are
+                channel
+                    .fill(
+                        Ink.channelLight
+                            .shadow(.inner(color: Ink.channelShade, radius: wide * 0.17, x: 0, y: wide * 0.13)) // Gap: the picture's shadow in the channel, which is not a Shadow style. ds-lint-ignore: no_raw_shadow
+                            .shadow(.inner(color: Ink.channelWall, radius: wide * 0.05, x: 0, y: 0)) // Gap: the channel's walls, which is not a Shadow style. ds-lint-ignore: no_raw_shadow
+                    )
+                    .blendMode(.multiply)
+            }
+        }
+    }
+
+    /// Everything but a round hole about the middle: what a shadow is let fall on
+    struct Outside: Shape {
+        var hole: CGFloat
+
+        var animatableData: CGFloat {
+            get { hole }
+            set { hole = newValue }
+        }
+
+        func path(in rect: CGRect) -> Path {
+            var path = Path(rect.insetBy(dx: -rect.width, dy: -rect.height))
+            path.addEllipse(in: CGRect(x: rect.midX - hole, y: rect.midY - hole, width: hole * 2, height: hole * 2))
+            return path
+        }
+    }
+
+    /// A band of a ring with its four corners rounded
+    struct RoundBand: Shape {
+        var inner: CGFloat
+        var outer: CGFloat
+        var from: Double
+        var sweep: Double
+        var corner: CGFloat
+
+        var animatableData: AnimatablePair<AnimatablePair<CGFloat, CGFloat>, AnimatablePair<Double, AnimatablePair<Double, CGFloat>>> {
+            get { AnimatablePair(AnimatablePair(inner, outer), AnimatablePair(from, AnimatablePair(sweep, corner))) }
+            set {
+                inner = newValue.first.first
+                outer = newValue.first.second
+                from = newValue.second.first
+                sweep = newValue.second.second.first
+                corner = newValue.second.second.second
+            }
+        }
+
+        func path(in rect: CGRect) -> Path {
+            var path = Path()
+            guard sweep > 0.01, outer > inner, inner > 0 else { return path }
+            let about = CGPoint(x: rect.midX, y: rect.midY)
+            // No rounder than half the band's width, or half its length along its inside
+            let round = min(corner, (outer - inner) / 2, CGFloat(sweep * .pi / 180) * inner / 2)
+            let turnOut = Double(round / outer) * 180 / .pi, turnIn = Double(round / inner) * 180 / .pi
+            let end = from + sweep
+            func at(_ out: CGFloat, _ degrees: Double) -> CGPoint { FundDial.point(out: out, degrees: degrees, about: about) }
+            path.move(to: at(outer, from + turnOut))
+            path.addArc(center: about, radius: outer, startAngle: .degrees(from + turnOut - 90), endAngle: .degrees(end - turnOut - 90), clockwise: false)
+            path.addArc(tangent1End: at(outer, end), tangent2End: at(outer - round, end), radius: round)
+            path.addLine(to: at(inner + round, end))
+            path.addArc(tangent1End: at(inner, end), tangent2End: at(inner, end - turnIn), radius: round)
+            path.addArc(center: about, radius: inner, startAngle: .degrees(end - turnIn - 90), endAngle: .degrees(from + turnIn - 90), clockwise: true)
+            path.addArc(tangent1End: at(inner, from), tangent2End: at(inner + round, from), radius: round)
+            path.addLine(to: at(outer - round, from))
+            path.addArc(tangent1End: at(outer, from), tangent2End: at(outer, from + turnOut), radius: round)
+            path.closeSubpath()
+            return path
+        }
+    }
+
+    /// The small square marks along the middle of the channel, one every thirty degrees round from the top, each
+    /// turned to the ring
+    struct ChannelMarks: Shape {
+        var inner: CGFloat
+        var outer: CGFloat
+        var from: Double
+        var sweep: Double
+
+        var animatableData: AnimatablePair<AnimatablePair<CGFloat, CGFloat>, AnimatablePair<Double, Double>> {
+            get { AnimatablePair(AnimatablePair(inner, outer), AnimatablePair(from, sweep)) }
+            set {
+                inner = newValue.first.first
+                outer = newValue.first.second
+                from = newValue.second.first
+                sweep = newValue.second.second
+            }
+        }
+
+        func path(in rect: CGRect) -> Path {
+            var path = Path()
+            guard outer > inner else { return path }
+            let about = CGPoint(x: rect.midX, y: rect.midY)
+            let side = (outer - inner) * 0.085
+            for degrees in stride(from: 0.0, to: 360, by: 30) {
+                // Only those well inside the channel's ends
+                let along = (degrees - from).truncatingRemainder(dividingBy: 360)
+                let round = along < 0 ? along + 360 : along
+                guard round > 10, round < sweep - 10 else { continue }
+                let at = FundDial.point(out: (inner + outer) / 2, degrees: degrees, about: about)
+                let mark = Path(CGRect(x: -side / 2, y: -side / 2, width: side, height: side))
+                path.addPath(mark.applying(CGAffineTransform(translationX: at.x, y: at.y).rotated(by: CGFloat(degrees * .pi / 180))))
+            }
             return path
         }
     }
