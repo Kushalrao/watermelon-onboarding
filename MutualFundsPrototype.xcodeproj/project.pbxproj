@@ -17,7 +17,6 @@
 		0B60BAA22CEFB46FE29C7EAA /* OnboardingAnalysis.swift in Sources */ = {isa = PBXBuildFile; fileRef = E60CB34EED9EDF90E33340FC /* OnboardingAnalysis.swift */; };
 		0F0A6EDFA08CE3CC604E504D /* TokenContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0FC638931B4840CAE7F7E5F /* TokenContractTests.swift */; };
 		11335B2C27989ABBC44F9E4B /* MutualFundCatalogue.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E122CA667613C699253F83C /* MutualFundCatalogue.swift */; };
-		13055C9E4AE9CE13DFD97045 /* MutualFundForYou.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0B92D893BAA75BD404C60AE /* MutualFundForYou.swift */; };
 		13585C4FE2CC307CB8A79968 /* OnboardingComplexity.swift in Sources */ = {isa = PBXBuildFile; fileRef = C25DAB2D73D46956C45AADA0 /* OnboardingComplexity.swift */; };
 		137F8386215FBECBA4FD80AC /* FixedDepositHeld.swift in Sources */ = {isa = PBXBuildFile; fileRef = E18DBABB52400FFD9F25F599 /* FixedDepositHeld.swift */; };
 		13E175F315E3669DF396C894 /* MutualFundResearch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05ED4A12EE5A84DE29D18581 /* MutualFundResearch.swift */; };
@@ -250,7 +249,6 @@
 		B7DCF3D5B7300D18FA4F4810 /* MutualFundRankSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MutualFundRankSheet.swift; sourceTree = "<group>"; };
 		BB3EEA42DC05AD98BBCB5985 /* FundExperienceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FundExperienceView.swift; sourceTree = "<group>"; };
 		BE863854DA84A66D7535FC10 /* RecklessStandardS-TRIAL-MediumItalic.otf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "RecklessStandardS-TRIAL-MediumItalic.otf"; sourceTree = "<group>"; };
-		C0B92D893BAA75BD404C60AE /* MutualFundForYou.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MutualFundForYou.swift; sourceTree = "<group>"; };
 		C141E037CD1D13396162002C /* OnboardingV2Welcome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingV2Welcome.swift; sourceTree = "<group>"; };
 		C20784FC33806B130EF74331 /* MutualFundsHouseMap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MutualFundsHouseMap.swift; sourceTree = "<group>"; };
 		C25DAB2D73D46956C45AADA0 /* OnboardingComplexity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingComplexity.swift; sourceTree = "<group>"; };
@@ -443,7 +441,6 @@
 				4BE039C16F4D58EAD22FF1FB /* MutualFundCategory.swift */,
 				1DA3E8F92FD189EB650E00F0 /* MutualFundData.swift */,
 				F400A7CE193375E7DCA4DF0B /* MutualFundDetail.swift */,
-				C0B92D893BAA75BD404C60AE /* MutualFundForYou.swift */,
 				77958EAAE56351C68C73917E /* MutualFundGrowthChart.swift */,
 				1EF8E0BEBBD8C1F1D1E55997 /* MutualFundHouse.swift */,
 				2B964990EDF8D7D1615A3C6B /* MutualFundInvestment.swift */,
@@ -700,7 +697,6 @@
 				27113C8AFE892BE892DECA7C /* MutualFundCategory.swift in Sources */,
 				583115748F7BB579CFE4194D /* MutualFundData.swift in Sources */,
 				F4AB2ABA529DF1B81E8B051D /* MutualFundDetail.swift in Sources */,
-				13055C9E4AE9CE13DFD97045 /* MutualFundForYou.swift in Sources */,
 				ECC48DBA8194F0EEEC2AF226 /* MutualFundGrowthChart.swift in Sources */,
 				8DACAD2F7B627FF61F5A6461 /* MutualFundHouse.swift in Sources */,
 				D69731E700F3895481157E99 /* MutualFundInvestment.swift in Sources */,

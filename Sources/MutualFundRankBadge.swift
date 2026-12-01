@@ -31,10 +31,10 @@ import UIKit
 /// it gives only a little, and goes back. The rank stays at twelve and the ring and score in their place: a
 /// marker that comes round under the rank is not drawn while it is there.
 ///
-/// The dial is shown three ways (`Showing`), one for each of the page's tabs, and goes from one to another as
-/// one thing:
+/// The dial is shown three ways (`Showing`), and goes from one to another as one thing. The page's two tabs
+/// show the first and the last; the middle one was the "For you" tab's, which the page no longer has:
 /// - `rank`, under "Market": the dial above.
-/// - `score`, under "For you" (454:10539, 218 × 218): the dial zoomed into its ring. The face grows about the
+/// - `score` (454:10539, 218 × 218): the dial zoomed into its ring. The face grows about the
 ///   ring until its markers and its rank are past the rim and gone, leaving a plain disc; the ring grows to fill
 ///   that disc, turning as it does so that it is open at its foot; and a finer minute track, with nothing but
 ///   ticks on it, comes in round the rim. The frame makes the track of a picture of another watch's dial, of
@@ -55,13 +55,10 @@ struct FundRankBadge: View {
         /// Tilted back and taken apart
         case parts
 
-        /// What the fund page's tabs show: "Market", "For you" and "Research", in that order
+        /// What the fund page's tabs show: "Market" and "Research", in that order. The page has no tab for
+        /// `score` since "For you" was taken off it
         static func under(tab: Int) -> Showing {
-            switch tab {
-            case 1: return .score
-            case 2: return .parts
-            default: return .rank
-            }
+            tab == 1 ? .parts : .rank
         }
 
         /// How tall the dial is, in its 364 across
