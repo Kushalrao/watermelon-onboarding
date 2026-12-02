@@ -86,20 +86,21 @@ struct MutualFundDetailView: View {
     private var ranking: FundRanking { FundRanking.of(opened) }
     private static let turn = Animation.spring(response: 0.64, dampingFraction: 0.8)
     /// Which way the dial was last turned: -1 to a better fund, one higher in the ranks, and 1 to a worse one.
-    /// The ranks run from the leading side to the trailing one, the best first, so a better fund's name comes
-    /// in from the leading side as the one it takes the place of goes out to the trailing side, and a worse
-    /// fund's the other way (`turnSlide`)
+    /// The name goes the way the rank does on the wheel (`FundDial.RankRing`), as the owner asked: turned to a
+    /// worse fund, clockwise, the rank at the wheel's top goes off to the trailing side and the next comes to it
+    /// from the leading side, so that fund's name comes in from the leading side as the one it takes the place
+    /// of goes out to the trailing side; and a better fund's the other way (`turnSlide`)
     @State private var turnWay = 1
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// How far a name travels as it comes in or goes out
     private static let turnTravel: CGFloat = 84
 
     /// A fund's house and name changing as the dial is turned: the one coming in moves into its place from the
-    /// side its rank is on, growing to its size and clearing from a blur as it comes, and the one going out moves
-    /// off to the other side, growing smaller and blurring away
+    /// side its rank comes to the wheel's top from, growing to its size and clearing from a blur as it comes, and
+    /// the one going out moves off to the other side, growing smaller and blurring away
     private var turnSlide: AnyTransition {
         if reduceMotion { return .opacity }
-        let from = CGFloat(turnWay) * Self.turnTravel
+        let from = CGFloat(-turnWay) * Self.turnTravel
         return .asymmetric(
             insertion: .modifier(active: FundTurnSlide(side: from, leaving: false, away: 1), identity: FundTurnSlide(side: from, leaving: false, away: 0)),
             removal: .modifier(active: FundTurnSlide(side: -from, leaving: true, away: 1), identity: FundTurnSlide(side: -from, leaving: true, away: 0))
@@ -148,6 +149,12 @@ struct MutualFundDetailView: View {
     /// How far it has travelled from the dial's place, 0, to its own, 1, and how far it has grown, as a pop-up's
     @State private var sheetMove: CGFloat = 0
     @State private var sheetGrow: CGFloat = 0
+    /// "Switch fund plan" is up (`FundSwitchPlan`), or on its way there or back: where the advice's two rows, which
+    /// it carries over, were on screen when it was opened
+    @State private var switchPlan: SwitchRows?
+    /// How far the two rows have travelled to their places on that page, and how far they have grown, as a pop-up's
+    @State private var switchMove: CGFloat = 0
+    @State private var switchGrow: CGFloat = 0
     /// Where the dial is on the page, for the sheet to open out of
     @State private var dialPlace = CGRect.zero
 
@@ -162,6 +169,12 @@ struct MutualFundDetailView: View {
     /// Words that one tab has and another has not: quickly gone, and in a little after the dial has started
     private static func wordsChange(in comesIn: Bool) -> Animation {
         comesIn ? .easeOut(duration: 0.32).delay(0.18) : .easeOut(duration: 0.14)
+    }
+
+    /// The advice's two rows, the fund to sell's and the fund to buy's, where they are on screen
+    private struct SwitchRows: Equatable {
+        let sell: CGRect
+        let buy: CGRect
     }
 
     /// The cards' places on the page
@@ -249,9 +262,19 @@ struct MutualFundDetailView: View {
         .overlay {
             if rankSheet { rankSheetLayer }
         }
+        .overlay {
+            if let switchPlan {
+                // 839:7301: "Switch fund plan", over the whole page, the advice's two rows carried into it
+                FundSwitchPlan(sell: switchPlan.sell, buy: switchPlan.buy, move: switchMove, grow: switchGrow, onBack: closeSwitchPlan)
+                    .onAppear {
+                        withAnimation(Self.openMove) { switchMove = 1 }
+                        withAnimation(Self.openGrow) { switchGrow = 1 }
+                    }
+            }
+        }
         .coordinateSpace(.named(Self.space))
         // The foot's pills go while a pop-up is over the page; the composer adds itself to this (`advisorComposer`)
-        .preference(key: FundFootCoveredKey.self, value: popUp != nil || rankSheet)
+        .preference(key: FundFootCoveredKey.self, value: popUp != nil || rankSheet || switchPlan != nil)
         // The advisor's composer comes out of "Ask advisor", 104 above the foot of the screen, and a held card is
         // lifted over everything
         .advisorComposer(pillRise: 104)
@@ -443,7 +466,7 @@ struct MutualFundDetailView: View {
                 // Its outer part is the rank and its ring the score: a drag round the outer part turns through
                 // the funds this one is ranked among, and the page shows the one turned to.
                 // Under "Research" it is tilted back and taken apart, 106 under the status bar (454:10528)
-                FundRankBadge(rank: String(ranking.rank(of: fund)), score: fund.rating, ranks: ranking.count, showing: showing, onTap: openRankSheet) { rank in
+                FundRankBadge(rank: String(ranking.rank(of: fund)), score: ranking.score(of: fund), ranks: ranking.count, showing: showing, onTap: openRankSheet) { rank in
                     guard let next = ranking.fund(at: rank) else { return }
                     // The way is set first, on its own, so that the name going out has it too; the fund follows
                     // at once
@@ -472,6 +495,8 @@ struct MutualFundDetailView: View {
                     // The Regular plan's card reaches over what is under the name
                     .zIndex(1)
             }
+            // The dial held is a little larger, and over what is under it on the page
+            .zIndex(1)
             said
             tabs(stuck: false)
                 // The tabs stay under the bar from where they reach it, 74 under the status bar: this row goes,
@@ -603,7 +628,14 @@ struct MutualFundDetailView: View {
         // 541:10823: the cards, 23 apart, in the frame's order. It took away the calculator and the rating written
         // large, which no frame had given a place among them
         VStack(spacing: 23) { // Gap: 23 between the cards, no spacing token
-            FundAdvisorReview()
+            // The advisor's two cards are widgets too: held to lift them out with questions, swiped right to send
+            // them to her. A tap on the first opens "Switch fund plan"; no frame draws what the second opens
+            FundSwitchAdvice(carried: switchPlan != nil) { sell, buy in
+                openSwitchPlan(SwitchRows(sell: sell, buy: buy))
+            }
+            .askable(.advisory(.switchAdvice))
+            FundYourInvestment()
+                .askable(.advisory(.yourInvestment))
             opening(.growth, growth)
             opening(.holdings, holdingsCard)
             capSplitCard
@@ -614,7 +646,7 @@ struct MutualFundDetailView: View {
             FundHouseCard(house: fund.house, logo: fund.logo ?? "")
             // 541:14860: what the page ends with, the screen's whole width. "View research" has no frame for what
             // it opens: here it goes to the page's "Research", at its top
-            FundRankReview(rank: ranking.rank(of: fund), among: ranking.among, score: fund.rating) {
+            FundRankReview(rank: ranking.rank(of: fund), among: ranking.among, score: ranking.score(of: fund)) {
                 Haptics.tap()
                 withAnimation(Self.tabChange) {
                     picked = 1
@@ -1495,7 +1527,7 @@ struct MutualFundDetailView: View {
                 .onTapGesture(perform: closeRankSheet)
                 .accessibilityLabel("Close")
                 .accessibilityAddTraits(.isButton)
-                FundRankSheet(rank: rank, among: ranking.among, score: fund.rating, onClose: closeRankSheet)
+                FundRankSheet(rank: rank, among: ranking.among, score: ranking.score(of: fund), onClose: closeRankSheet)
                     .frame(width: to.width, height: to.height, alignment: .top)
                     // What is in it comes in once the sheet has room for it
                     .opacity(min(max((sheetGrow - 0.45) / 0.4, 0), 1))
@@ -1507,12 +1539,12 @@ struct MutualFundDetailView: View {
                     .onTapGesture {}
                     .offset(x: from.minX + (to.minX - from.minX) * sheetMove, y: from.minY + (to.minY - from.minY) * sheetMove)
                 // 541:10777: the dial, as the page has it, turned to the rank it is on
-                FundDial.Still(rank: String(rank), score: fund.rating, worded: true, spin: Double(rank - ranking.rank(of: opened)) * 30)
+                FundDial.Still(rank: String(rank), score: ranking.score(of: fund), worded: true, spin: Double(rank - ranking.rank(of: opened)) * 30)
                     .scaleEffect(1 + (FundRankSheet.dialScale - 1) * sheetGrow, anchor: .topLeading)
                     .offset(x: dialAt.x, y: dialAt.y)
                     .allowsHitTesting(false)
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("Fund rank \(rank) of \(ranking.count), score \(String(format: "%.1f", fund.rating)) of 5")
+                    .accessibilityLabel("Fund rank \(rank) of \(ranking.count), score \(String(format: "%.1f", ranking.score(of: fund))) of 5")
             }
         }
         .onAppear {
@@ -1521,6 +1553,27 @@ struct MutualFundDetailView: View {
         }
         .accessibilityAddTraits(.isModal)
         .accessibilityAction(.escape, closeRankSheet)
+    }
+
+    // MARK: Switch fund plan
+
+    /// "View switch details": the page opens with the two rows in their places, and they set off once it is there
+    private func openSwitchPlan(_ rows: SwitchRows) {
+        guard switchPlan == nil, popUp == nil, !rankSheet else { return }
+        switchMove = 0
+        switchGrow = 0
+        switchPlan = rows
+    }
+
+    /// Back: the two cards go back into their rows, and the page goes once they are there
+    private func closeSwitchPlan() {
+        guard switchPlan != nil, switchGrow > 0 else { return }
+        withAnimation(Self.closeMove) { switchMove = 0 }
+        withAnimation(Self.closeGrow, completionCriteria: .removed) {
+            switchGrow = 0
+        } completion: {
+            switchPlan = nil
+        }
     }
 
     // MARK: The foot
@@ -1543,6 +1596,7 @@ struct MutualFundDetailView: View {
             if ownsFoot {
                 MutualFundFoot(move: 1, grow: 1)
                     .opacity(covered ? 0 : 1)
+                    .allowsHitTesting(!covered)
                     .animation(.easeOut(duration: 0.2), value: covered)
             }
         }
@@ -1802,6 +1856,9 @@ struct FundPush: ViewModifier {
                 if carries {
                     MutualFundFoot(move: move, grow: grow, homeRise: footRise, homeInset: footInset)
                         .opacity(covered ? 0 : 1)
+                        // Out of the way of what covers the page, which has things of its own at its foot ("Switch
+                        // fund plan"'s field)
+                        .allowsHitTesting(!covered)
                         .animation(.easeOut(duration: 0.2), value: covered)
                 }
             }
@@ -1894,11 +1951,14 @@ private struct FundTurnSlide: ViewModifier, Animatable {
 struct FundGlow: View {
     enum Tint {
         case research
+        /// The portfolio page's review sheet (808:14757, 808:14758; `FundPortfolioPage`)
+        case review
 
         /// 454:10401 and 454:10402: the tall light and the one lying across
         var lights: (tall: Color, across: Color) {
             switch self {
             case .research: return (Color(hex: 0xF6EDDF), Color(hex: 0xBCDAC4)) // Gap: #F6EDDF and #BCDAC4, the glow under "Research", are unbound
+            case .review: return (Color(hex: 0xF6F5DF), Color(hex: 0xFFEC7F)) // Gap: #F6F5DF and #FFEC7F, the glow in the review sheet, are unbound
             }
         }
     }

@@ -309,12 +309,9 @@ struct MutualFund: Identifiable {
         )
     }
 
-    /// A page for a fund from the list of active funds (`ListedFund`). Its name, house, NAV and return are the
-    /// list's. The list has nothing on a fund's costs, size, holdings, sectors or managers, so those are a sample
-    /// made from its name, as the homepage funds' are; its rating is its score within its category. A Regular
-    /// plan has the Direct one's sample with a higher expense ratio, by what the plan costs more.
-    static func listed(_ fund: ListedFund) -> MutualFund {
-        let kind: Kind = switch (fund.assetClass, fund.capFocus) {
+    /// The kind a fund from the list of active funds is, as the sample funds' kinds go
+    static func kind(of fund: ListedFund) -> Kind {
+        switch (fund.assetClass, fund.capFocus) {
         case ("Debt", _): .debt
         case ("Equity", "Small cap"): .small
         case ("Equity", "Mid cap"): .mid
@@ -324,6 +321,14 @@ struct MutualFund: Identifiable {
         case ("Equity", _): .flexi
         default: .hybrid
         }
+    }
+
+    /// A page for a fund from the list of active funds (`ListedFund`). Its name, house, NAV and return are the
+    /// list's. The list has nothing on a fund's costs, size, holdings, sectors or managers, so those are a sample
+    /// made from its name, as the homepage funds' are; its rating is its score within its category. A Regular
+    /// plan has the Direct one's sample with a higher expense ratio, by what the plan costs more.
+    static func listed(_ fund: ListedFund) -> MutualFund {
+        let kind = kind(of: fund)
         var dice = Dice(seed: fund.listedName)
         let order = dice.shuffled(Array(companies.indices))
         let largest = dice.between(3.4, 7.2)
@@ -554,13 +559,15 @@ private struct Dice {
 /// The funds one fund is ranked among, the best first, and where it stands among them: what the dial on a fund's
 /// page (`FundRankBadge`) turns through. A fund from the list of active funds stands among the Direct plans of its
 /// SEBI category, by the score the list gives them (`ListedFund.score`, which is from their returns); one of the
-/// homepage's sample funds stands among the samples of its kind, by rating and then by return.
+/// homepage's sample funds stands among the samples of its kind and, since those are few, the list's best funds
+/// of that kind with them, by rating and then by return.
 ///
-/// There are 25 ranks at most (`most`): the 25 best of the fund's like. A fund that stands lower than that among
-/// them is not left off its own dial: it has the 25th place, in place of the fund that stands there.
+/// There are 40 ranks at most (`most`), as the owner asked: the 40 best of the fund's like. A fund that stands
+/// lower than that among them is not left off its own dial: it has the 40th place, in place of the fund that
+/// stands there.
 struct FundRanking {
     /// The most ranks there are
-    static let most = 25
+    static let most = 40
 
     private enum Peers {
         case listed([ListedFund])
@@ -640,9 +647,14 @@ struct FundRanking {
         } else {
             var group = MutualFund.all.filter { $0.kind == fund.kind }
             if !group.contains(where: { Self.same($0, fund) }) { group.append(fund) }
-            // No two with the same name from the same house
+            // The samples of a kind are a handful: the list's best funds of that kind are ranked with them, as
+            // many as would fill the ranks
+            group += MutualFundCatalogue.funds.filter { MutualFund.kind(of: $0) == fund.kind }
+                .sorted { ($1.score, $1.headline, $0.name) < ($0.score, $0.headline, $1.name) }
+                .prefix(Self.most).map(MutualFund.listed)
+            // No two with the same name, a sample before the list's fund of its name
             var seen = Set<String>()
-            group = group.filter { seen.insert($0.name + "/" + $0.house).inserted }
+            group = group.filter { seen.insert($0.name.lowercased()).inserted }
             group.sort { ($1.rating, $1.returned, $0.name) < ($0.rating, $0.returned, $1.name) }
             if group.count > Self.most {
                 let own = group.first { Self.same($0, fund) }
@@ -666,6 +678,23 @@ struct FundRanking {
         case .listed(let all): return (all.firstIndex { $0.id == fund.code } ?? 0) + 1
         case .samples(let all): return (all.firstIndex { Self.same($0, fund) } ?? 0) + 1
         }
+    }
+
+    /// The ranks that are the best ones: the first seven. After them a fund's dial says so (`FundDial.fallen`)
+    static let best = 7
+    /// The most a fund after the best ranks scores, and the least the last of them does
+    static let fallenScores = (most: 3.4, least: 1.0)
+
+    /// The score a fund has where it stands, for its dial and what is said of its rank. Among the best ranks it
+    /// is the fund's own rating. After them the owner asked for it to be less: it is no more than a score that
+    /// goes down evenly from 3.4 at the eighth rank to 1 at the last, and the fund's own rating where that is
+    /// lower still
+    func score(of fund: MutualFund) -> Double {
+        let rank = rank(of: fund)
+        guard rank > Self.best else { return fund.rating }
+        let down = Double(rank - Self.best - 1) / Double(max(count - Self.best - 1, 1))
+        let most = Self.fallenScores.most - (Self.fallenScores.most - Self.fallenScores.least) * down
+        return min(fund.rating, (most * 10).rounded() / 10)
     }
 
     /// The fund that stands at `rank`, which is kept within the ranks there are

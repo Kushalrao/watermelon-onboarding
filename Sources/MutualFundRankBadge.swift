@@ -1,8 +1,17 @@
 import SwiftUI
 import UIKit
 
-/// The fund's rank and score on a fund's page (Figma `sub7vIn6sMBlHb4SIWHyek` node 433:5154, which took the place
-/// of the badge of discs, 379:19118), 200 × 218: a watch's dial. A white dial with a minute track round its rim
+/// The fund's rank and score on a fund's page. As it now stands it is Figma `sub7vIn6sMBlHb4SIWHyek` node
+/// 917:6334: a soft wheel, open in the middle, with the rank at its top between "FUND" and "RANK", and in its
+/// opening "SCORE", the score and a half ring, filled for as much of it as the score is of five (`FundDial.Wheel`,
+/// `FundDial.ScoreArc`). What it does is as it was: it ripples in, a tap opens what the page has for it, a drag
+/// round its outer part turns through the ranks, and it is shown three ways.
+///
+/// What follows is the watch's dial it took the place of, which is still drawn where the dial is a picture
+/// (`FundDial.Still` without `worded`), and whose places the wheel's parts keep when zoomed and taken apart.
+///
+/// Node 433:5154, which took the place
+/// of the badge of discs, 379:19118, 200 × 218: a watch's dial. A white dial with a minute track round its rim
 /// (a tick at every minute, and the minutes in fives in a squared, extended face), ten enamelled hour markers in
 /// their own colours on polished frames (none at twelve or at three), "SWISS MADE" in small letters round its
 /// foot, and a hole at its middle. On it: the fund's rank, a heavy slab numeral at twelve; its score under that;
@@ -90,8 +99,19 @@ struct FundRankBadge: View {
     @State private var pastEdge = false
     /// A tap's ripple back, flip and ripple in are under way, and another tap waits for them
     @State private var busy = false
-    /// How many of the rank's digits are in
+    /// How many of the rank's digits are in: all of them, with the ranks either side of it on the wheel, from
+    /// `FundDial.allDigits`
     @State private var digitsShown = 0
+    /// The ranks are written round the wheel in order (`FundDial.RankRing`): the rank that was at the wheel's top
+    /// when it had been turned `ringSpin`, which is where every other one is counted from; and the rank last
+    /// given, for a rank that changes without a turn
+    @State private var ringRank: Int?
+    @State private var ringSpin: Double = 0
+    @State private var seenRank = 0
+    /// A finger is on the dial, turning it or turning it over: it is larger while it is, and goes a little the
+    /// way the finger has gone (`drift`)
+    @State private var held = false
+    @State private var drift = CGSize.zero
     /// The coin shows its other side, "by advisory"
     @State private var onBack = false
     /// A drag round the outer part is turning through the ranks: the rank it began at, how far round the finger
@@ -120,6 +140,34 @@ struct FundRankBadge: View {
     /// Where the dial's parts are, as it is shown
     private var places: FundDial.Places { FundDial.Places(showing, apart: apart) }
 
+    /// How much larger the dial is while a finger is on it, and how it grows and goes back
+    static let heldScale: CGFloat = 1.2
+    private static let heldChange = Animation.spring(response: 0.42, dampingFraction: 0.82)
+    /// How far the dial goes with the finger: a fifth as far as the finger has gone, and no further than 28
+    static let driftShare: CGFloat = 0.2
+    static let driftMost: CGFloat = 28
+
+    /// Where the dial is, off its place, for a finger that has gone `moved` since the drag began
+    static func drift(for moved: CGVector) -> CGSize {
+        let far = hypot(moved.dx, moved.dy)
+        guard far > 0.01 else { return .zero }
+        let reach = min(far * driftShare, driftMost) / far
+        return CGSize(width: moved.dx * reach, height: moved.dy * reach)
+    }
+
+    /// The dial goes with the finger while it is held
+    private func drifted(_ moved: CGVector) {
+        guard held else { return }
+        var still = Transaction()
+        still.disablesAnimations = true
+        withTransaction(still) { drift = Self.drift(for: moved) }
+    }
+
+    /// Let go, it is back in its place and at its size
+    private func released() {
+        held = false
+        withAnimation(Self.heldChange) { drift = .zero }
+    }
     private static let layerIn = Animation.spring(response: 0.55, dampingFraction: 0.68)
     private static let gaugeIn = Animation.spring(response: 0.8, dampingFraction: 0.86)
     private static let rankIn = Animation.spring(response: 0.5, dampingFraction: 0.82)
@@ -130,6 +178,11 @@ struct FundRankBadge: View {
         CoinFaces(angle: turn, front: front, back: back)
             .frame(width: Self.side, height: Self.side)
             .scaleEffect(1 + 0.08 * lift)
+            // A little larger while a finger is on it, as the owner asked, about its own middle, and back on
+            // letting go. And it goes a little the way the finger has gone
+            .scaleEffect(held ? Self.heldScale : 1, anchor: UnitPoint(x: FundDial.middle.x / Self.side, y: FundDial.middle.y / Self.side))
+            .offset(drift)
+            .animation(Self.heldChange, value: held)
             .rotation3DEffect(.degrees(turn), axis: (x: 0, y: 1, z: 0), anchor: UnitPoint(x: FundDial.middle.x / Self.side, y: FundDial.middle.y / Self.side), perspective: 0.45)
             .contentShape(Circle())
             .onTapGesture {
@@ -144,13 +197,19 @@ struct FundRankBadge: View {
             // down there is the page's scroll's
             .background(DialDragAttach(
                 begins: { place, way in showing == .rank && !Self.onOuterPart(place) && abs(way.dx) > abs(way.dy) * 1.2 },
-                onChanged: { _, across in dragged(across) },
+                onChanged: { _, moved in
+                    dragged(moved.dx)
+                    drifted(moved)
+                },
                 onEnded: letGo
             ))
             // A drag round the outer part turns through the ranks; one in or out across it is the page's scroll's
             .background(DialDragAttach(
                 begins: { place, way in showing == .rank && Self.onOuterPart(place) && Self.goesRound(way, at: place) },
-                onChanged: { place, _ in turned(to: place) },
+                onChanged: { place, moved in
+                    turned(to: place)
+                    drifted(moved)
+                },
                 onEnded: { _, _ in turnLetGo() }
             ))
             // Only the whole dial is tapped, flipped and turned
@@ -160,6 +219,14 @@ struct FundRankBadge: View {
             // down to 321
             .frame(width: Self.across, height: showing.height, alignment: .top)
             .onAppear(perform: comeIn)
+            .onAppear {
+                // The ring is counted from the rank the dial opens on
+                if ringRank == nil {
+                    ringRank = Int(rank) ?? 1
+                    ringSpin = spin
+                    seenRank = Int(rank) ?? 1
+                }
+            }
             .onAppear {
                 // A page that opens with the dial apart has all of it out
                 if showing == .parts { apart = 4 }
@@ -180,11 +247,15 @@ struct FundRankBadge: View {
                 turn = (turn / 360).rounded() * 360
                 lift = 0
                 stage = 5
-                digitsShown = rank.count
+                digitsShown = FundDial.allDigits
             }
             .onChange(of: rank) {
                 // Turned to another rank while the dial is in: all of its digits are
-                if stage == 5 { digitsShown = rank.count }
+                if stage == 5 { digitsShown = FundDial.allDigits }
+                // A rank given without a turn (another fund's page): once any turn's own ranks have come, the
+                // ring is set to it
+                seenRank = Int(rank) ?? 1
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { settleRing() }
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(onBack ? "By advisory" : showing == .score ? "Fund score \(String(format: "%.1f", score)) of 5" : "Fund rank \(rank) of \(ranks), score \(String(format: "%.1f", score)) of 5")
@@ -229,10 +300,10 @@ struct FundRankBadge: View {
 
     // MARK: The dial's side
 
-    /// The dial, its markers, the ring with its lime, the score and the rank, each in once the ripple has
-    /// reached it, and each where the way the dial is shown has it (`FundDial.Places`). Under them are the parts
-    /// only the other two ways show: the base and the glass disc of the dial taken apart, and the finer minute
-    /// track of the dial zoomed.
+    /// The wheel, its words, the half ring with its fill, the score and the rank (917:6334), each in once the
+    /// ripple has reached it, and each where the way the dial is shown has it (`FundDial.Places`). Under them are
+    /// the parts only the other two ways show: the base and the glass disc of the dial taken apart, and the finer
+    /// minute track of the dial zoomed.
     private var front: some View {
         let at = places
         let middle = UnitPoint(x: FundDial.middle.x / Self.side, y: FundDial.middle.y / Self.side)
@@ -253,45 +324,43 @@ struct FundRankBadge: View {
                 .scaleEffect(x: at.rim.scale, y: at.rim.scale * at.rim.squash)
                 .opacity(at.rim.shown)
                 .position(at.rim.middle)
-            // The plain disc the zoomed dial's ring is on, which is the face's own white under the face
+            // The plain disc the zoomed dial's ring is on
             Ellipse()
                 .fill(FundDial.Ink.disc)
                 .frame(width: at.disc.width, height: at.disc.height)
-                // 437:7894: the whole dial casts a soft shadow on the page
-                .shadow(color: FundDial.Ink.dialShadow.opacity(at.faceShade), radius: 4, x: 0, y: 2) // Gap: the dial's 0 2 8 at 9%, which is not a Shadow style. ds-lint-ignore: no_raw_shadow
                 .opacity(at.discShown)
                 .modifier(Layer(shown: reached > 0))
                 .position(at.disc.middle)
-            // 541:11226, 541:11237: the line round the whole dial, and "FUND RANK" in its opening over the top
-            FundDial.Bezel()
-                .opacity(at.words)
+            // 917:6335: the shadow the whole wheel casts on the page, and into its own opening
+            FundDial.WheelCast()
+                .opacity(at.faceShade)
                 .modifier(Layer(shown: reached > 0))
-                .position(x: Self.side / 2, y: Self.side / 2)
             // The face's edge, once it is tilted
-            FundDial.Slab(radius: FundDial.radius, squash: at.face.squash, wall: at.faceWall, top: FundDial.Ink.dial, hole: nil)
+            FundDial.Slab(radius: FundDial.wheel.outer, squash: at.face.squash, wall: at.faceWall, top: FundDial.Ink.dial, hole: nil)
                 .scaleEffect(at.face.scale)
                 .opacity(at.faceWall > 0.01 ? at.face.shown : 0)
                 .position(at.face.middle)
-            // The outer part, which goes round with a turn: the face as it is printed, and the markers, which
-            // keep their light from the same side as they go; and the rank at twelve
+            // The outer part, which goes round with a turn: the wheel, whose colours go round with it; the line
+            // and the shade at its edges, which stay; its words; and the rank at its top
             ZStack(alignment: .topLeading) {
-                FundDial.Face(lettering: 1 - at.footCovered)
+                FundDial.Wheel(fallen: FundDial.fallen(rank: rank))
+                    .animation(FundDial.toneChange, value: FundDial.fallen(rank: rank))
                     .rotationEffect(.degrees(spin), anchor: middle)
                     .modifier(Layer(shown: reached > 0))
-                // 437:7894: the shade inside the dial's top edge, which stays at the top as the dial is turned
-                FundDial.TopShade()
-                    .opacity(at.faceShade)
+                FundDial.WheelEdge()
                     .modifier(Layer(shown: reached > 0))
-                // The enamelled hour markers (`FundDial.Markers`) are not drawn: the owner asked for the dial without
-                // its coloured patches, the ring's lime its only colour
-                // 541:11238: "SCORE" over the score, which comes with it and keeps its place as the dial is turned
-                FundDial.ArcWord(word: FundDial.scoreWord.letters, at: FundDial.scoreWord.at, about: FundDial.scoreWord.about, out: FundDial.scoreWord.out, tall: FundDial.scoreWord.tall, face: FundDial.scoreWordFace)
+                // 917:6340: "FUND" and "RANK" either side of the rank, in with the ripple's second step
+                FundDial.Letters(letters: FundDial.rankLetters, tall: FundDial.rankLettersTall, ink: ColorScale.contentTertiary)
+                    .opacity(at.words)
+                    .modifier(Layer(shown: reached > 1))
+                // 917:6337: "SCORE" over the score, which comes with it and keeps its place as the dial is turned
+                FundDial.Letters(letters: FundDial.scoreLetters, tall: FundDial.scoreLettersTall, ink: FundDial.Ink.word)
                     .opacity(reached > 3 ? at.words : 0)
                 rankView
             }
             .frame(width: Self.side, height: Self.side)
             // Zoomed, it grows about the ring until it is past the disc and gone
-            .scaleEffect(at.faceZoom, anchor: UnitPoint(x: FundDial.ringMiddle.x / Self.side, y: FundDial.ringMiddle.y / Self.side))
+            .scaleEffect(at.faceZoom, anchor: UnitPoint(x: FundDial.arcMiddle.x / Self.side, y: FundDial.arcMiddle.y / Self.side))
             .opacity(at.face.shown)
             .scaleEffect(x: at.face.scale, y: at.face.scale * at.face.squash, anchor: middle)
             .position(x: Self.side / 2 + at.face.middle.x - FundDial.middle.x, y: Self.side / 2 + at.face.middle.y - FundDial.middle.y)
@@ -347,43 +416,26 @@ struct FundRankBadge: View {
         }
     }
 
-    /// 433:5160, 433:5161: the ring, white inside its grey edge and casting a shadow on the dial, and the lime in
-    /// it, as much of the ring as the score is of five, which goes round as the score comes in. Zoomed
-    /// (454:10542, 454:10543) it is wider and open at its foot, with the same share of it lime.
+    /// 917:6338: the half ring under the score, and the fill in it, as much of the ring as the score is of five,
+    /// which goes round from its leading end as the score comes in. Zoomed it is wider and open at its foot, with
+    /// the same share of it filled.
     private func ring(_ at: FundDial.Places) -> some View {
         let its = at.ring
-        // The lime goes from the ring's leading end as far as the score has it; with none of it in yet, it is
-        // at that end
-        let lime = reached > 3 ? FundDial.limeSweep(score: score) : 0
-        return ZStack {
-            if FundDial.glowingRing {
-                FundDial.GlowRing(
-                    inner: its.inner, outer: its.outer, from: its.from, sweep: its.sweep, edgeTurn: its.edgeTurn,
-                    limeInner: its.limeInner, limeOuter: its.limeOuter, limeAt: its.limeAt, growsBack: its.limeGrowsBack,
-                    lime: lime, shadow: its.shadow
-                )
-            } else {
-                // The ring in its edge's grey, casting its shadow, and the white inside the edge
-                FundDial.Band(inner: its.inner, outer: its.outer, from: its.from, sweep: its.sweep)
-                    .fill(FundDial.Ink.ringEdge)
-                    .shadow(color: FundDial.Ink.ringShadow.opacity(its.shadow / 0.25), radius: 2, x: 0, y: 4) // Gap: the ring's 0 4 4 at 25%, which is not a Shadow style. ds-lint-ignore: no_raw_shadow
-                FundDial.Band(inner: its.inner + FundDial.ringEdge, outer: its.outer - FundDial.ringEdge, from: its.from + its.edgeTurn, sweep: its.sweep - its.edgeTurn * 2)
-                    .fill(FundDial.Ink.ring)
-                FundDial.Band(inner: its.limeInner, outer: its.limeOuter, from: its.limeFrom(lime), sweep: lime)
-                    .fill(FundDial.Ink.lime)
-            }
-        }
-        .frame(width: Self.side, height: Self.side)
-        .scaleEffect(x: its.place.scale, y: its.place.scale * its.place.squash)
-        .position(its.place.middle)
+        // With none of it filled yet, all of the ring is its pale ground
+        let filled = reached > 3 ? its.sweep * FundDial.share(score: score) : 0
+        return FundDial.ScoreArc(inner: its.inner, outer: its.outer, from: its.from, sweep: its.sweep, fillAt: its.fillAt, growsBack: its.fillGrowsBack, filled: filled, good: FundDial.good(score: score), shadow: its.shadow)
+            .animation(FundDial.toneChange, value: FundDial.good(score: score))
+            .frame(width: Self.side, height: Self.side)
+            .scaleEffect(x: its.place.scale, y: its.place.scale * its.place.squash)
+            .position(its.place.middle)
     }
 
-    /// 433:5159: the score, which rolls in from nothing as the lime goes round
+    /// 917:6339: the score, which rolls in from nothing as the ring fills
     private func scoreView(_ at: FundDial.Places) -> some View {
-        // Gap: in the rank's face, as the owner asked, its figures as tall as the frame's (14.2); no text style
+        // Gap: GT Walsheim Medium 20, as the frame has it; no text style
         Text(verbatim: String(format: "%.1f", reached > 3 ? score : 0)) // ds-lint-ignore: no_raw_text
             .font(.custom(FundDial.rankFace, fixedSize: FundDial.scoreSize)) // ds-lint-ignore: no_hand_set_type
-            .foregroundStyle(ColorScale.contentPrimary)
+            .foregroundStyle(FundDial.Ink.score)
             .contentTransition(.numericText(value: reached > 3 ? score : 0))
             .fixedSize()
             .opacity(reached > 3 ? at.score.shown : 0)
@@ -394,45 +446,38 @@ struct FundRankBadge: View {
             .position(at.score.middle)
     }
 
-    /// 433:5158: the rank. The frame's "1" is its picture's own outline; any other rank is in the system's
-    /// changing numbers (`numericText`), its digits coming one after the other as digits typed in do.
+    /// 917:6336: the rank, at the wheel's top between its two words. The ranks are as if written round the wheel
+    /// in order, an hour apart (`FundDial.RankRing`): turned, the rank at the top goes round with the wheel and
+    /// the next comes to the top from the other side. Coming in, its digits come one after the other as digits
+    /// typed in do.
     private var rankView: some View {
-        Group {
-            if rank == "1" {
-                FundDial.One()
-                    .fill(FundDial.Ink.rank)
-                    .frame(width: FundDial.rankSize.width, height: FundDial.rankSize.height)
-                    // In with the ripple's last step, rising a little into its place
-                    .scaleEffect(reached > 4 ? 1 : 0.7)
-                    .offset(y: reached > 4 ? 0 : 10)
-                    .opacity(reached > 4 ? 1 : 0)
-                    .transition(.opacity.combined(with: .scale(scale: 0.8)))
-            } else {
-                // Gap: GT Walsheim Medium at `FundDial.rankSize`, its figures as tall as the frame's numeral (32.4),
-                // which has no text style
-                Text(verbatim: String(rank.prefix(showing == .rank ? digitsShown : rank.count))) // ds-lint-ignore: no_raw_text
-                    .font(.custom(FundDial.rankFace, fixedSize: FundDial.rankSize(rank))) // ds-lint-ignore: no_hand_set_type
-                    .foregroundStyle(FundDial.Ink.rank)
-                    .contentTransition(.numericText(value: Double(Int(rank) ?? 0)))
-                    .fixedSize()
-                    .frame(height: FundDial.rankSize.height)
-                    .transition(.opacity.combined(with: .scale(scale: 0.8)))
-            }
-        }
-        .position(FundDial.rankMiddle)
+        FundDial.RankRing(
+            turned: spin - ringSpin, anchor: ringRank ?? Int(rank) ?? 1, ranks: ranks,
+            digits: showing == .rank ? digitsShown : FundDial.allDigits
+        )
+    }
+
+    /// The ring's rank is the one given: after a rank that came without a turn, the ring is counted from it
+    private func settleRing() {
+        guard turnFrom == nil else { return }
+        let top = min(max((ringRank ?? seenRank) + Int(((spin - ringSpin) / Self.turnStep).rounded()), 1), max(ranks, 1))
+        guard top != seenRank else { return }
+        ringRank = seenRank
+        ringSpin = spin
     }
 
     /// The rank's digits in, one after the other
     private func showDigits() {
         if reduceMotion {
-            digitsShown = rank.count
+            digitsShown = FundDial.allDigits
             return
         }
         for place in 0..<rank.count {
             DispatchQueue.main.asyncAfter(deadline: .now() + Self.digitLag * Double(place)) {
                 guard stage == 5 else { return }
                 if place > 0 { Haptics.tabInner() }
-                withAnimation(Self.rankIn) { digitsShown = place + 1 }
+                // With the last of them, all are in
+                withAnimation(Self.rankIn) { digitsShown = place + 1 == rank.count ? FundDial.allDigits : place + 1 }
             }
         }
     }
@@ -444,7 +489,7 @@ struct FundRankBadge: View {
         guard stage == 0 else { return }
         if reduceMotion {
             stage = 5
-            digitsShown = rank.count
+            digitsShown = FundDial.allDigits
             return
         }
         Haptics.prepare()
@@ -576,6 +621,7 @@ struct FundRankBadge: View {
             turnedBy = 0
             turnLast = now
             spinFrom = spin
+            held = true
             Haptics.prepare()
             return
         }
@@ -596,6 +642,7 @@ struct FundRankBadge: View {
 
     /// The drag round the outer part let go: it settles on the hour of the rank it was turned to
     private func turnLetGo() {
+        released()
         guard let from = turnFrom else { return }
         turnFrom = nil
         Haptics.settle()
@@ -615,6 +662,7 @@ struct FundRankBadge: View {
             guard !busy, onBack || stage == 5 else { return }
             busy = true
             dragFrom = turn
+            held = true
             pastEdge = false
             Haptics.prepare()
             Haptics.tap()
@@ -639,6 +687,7 @@ struct FundRankBadge: View {
     /// The drag let go, `velocity` in points a second: past edge on (or flicked on far enough) the coin lands on
     /// its other side; short of it, it goes back. On the dial's side, the ripple comes in again once it lands.
     private func letGo(_ dx: CGFloat, _ velocity: CGFloat) {
+        released()
         guard let from = dragFrom else { return }
         dragFrom = nil
         let share = (turn - from) / 180
@@ -750,9 +799,7 @@ enum FundDial {
         11: (0xBB0B86, 0xC32391, 0xB2047F),
     ]
 
-    // The ring (541:11235, 541:11236; 433:5160 before them), about a point 32.7 under the dial's middle, where it
-    // is over the markers at the dial's foot
-    static let ringMiddle = CGPoint(x: 99.5, y: 131.2)
+    // The ring of the dial as a picture (433:5160), about `pictured.ring`
     /// The glowing ring is thicker, as the owner's picture is: it goes further in, to 27
     static let ringInner: CGFloat = glowingRing ? 27 : 31.6
     static let ringOuter: CGFloat = 43.0
@@ -782,8 +829,6 @@ enum FundDial {
     /// The ring (454:10542): wider, about a point a little over the disc's middle, and open over 84 degrees at
     /// its foot, from 220.3 degrees round, clockwise, to 136.8
     static let zoomedRing = (middle: CGPoint(x: 99.9, y: 98.4), inner: CGFloat(48.7), outer: CGFloat(81.9), start: 220.3, sweep: 276.5, edgeTurn: 2.2)
-    /// The lime in it (454:10543), from inside the edge at the ring's leading end
-    static let zoomedLime = (inner: CGFloat(50.4), outer: CGFloat(80.2), start: 222.5)
     /// How far the face grows about the ring as the dial is zoomed: as the ring's outside does
     static let zoom: CGFloat = 1.9
     /// The finer minute track round the zoomed dial's rim (the rim of the picture 454:10540), in the 218: its
@@ -812,25 +857,19 @@ enum FundDial {
             var shown: Double = 1
         }
 
-        /// The ring: where it is, its radii and how far round it goes, and the lime in it
+        /// The ring: where it is, its radii and how far round it goes, and the fill in it
         struct Ring {
             var place: Part
             var inner: CGFloat
             var outer: CGFloat
             var from: Double
             var sweep: Double
-            var edgeTurn: Double
-            var limeInner: CGFloat
-            var limeOuter: CGFloat
-            /// Where the lime is fixed: its further end round, when it grows back from there (the whole dial's),
+            /// Where the fill is fixed: its further end round, when it grows back from there (the whole dial's),
             /// or the end it starts from (the zoomed dial's)
-            var limeAt: Double
-            var limeGrowsBack: Bool
-            /// How dark its shadow is: the ring taken off the dial casts next to none
-            var shadow: Double = 0.25
-
-            /// Where a lime going `sweep` degrees round starts
-            func limeFrom(_ sweep: Double) -> Double { limeGrowsBack ? limeAt - sweep : limeAt }
+            var fillAt: Double
+            var fillGrowsBack: Bool
+            /// How much of its shadow is there: the ring taken off the dial casts next to none
+            var shadow: Double = 1
         }
 
         var face: Part
@@ -838,13 +877,10 @@ enum FundDial {
         var faceZoom: CGFloat = 1
         /// How thick the face's edge is seen to be, tilted
         var faceWall: CGFloat = 0
-        /// How much of the whole dial's shadows is there: the shade inside its top edge, and the one it casts
+        /// How much of the shadow the whole dial casts is there
         var faceShade: Double = 0
-        /// How much of the whole dial's words is there: "FUND RANK" and the line round the dial, and "SCORE"
+        /// How much of the whole dial's words is there: "FUND", "RANK" and "SCORE"
         var words: Double = 0
-        /// How far the dial's foot is covered, its markers and "SWISS MADE" not drawn there: while the ring is
-        /// on the dial
-        var footCovered: Double = 1
         /// What of the face is let through: the dial's own round, the zoomed dial's disc, or the tilted face
         var faceWindow: (middle: CGPoint, width: CGFloat, height: CGFloat)
         var disc: (middle: CGPoint, width: CGFloat, height: CGFloat)
@@ -862,18 +898,16 @@ enum FundDial {
         /// from it: none, with the dial only tilted back, its ring and score still on its face; then the ring of
         /// ticks, the ring, the glass disc with the score, and the base, each from behind the part over it
         init(_ showing: FundRankBadge.Showing, apart: Int = 4) {
-            let whole = Ring(
-                place: Part(middle: ringMiddle), inner: ringInner, outer: ringOuter, from: ringStart, sweep: ringSweep, edgeTurn: ringEdgeTurn,
-                limeInner: limeInner, limeOuter: limeOuter, limeAt: limeStart, limeGrowsBack: true
-            )
+            let whole = Ring(place: Part(middle: arcMiddle), inner: arc.inner, outer: arc.outer, from: arc.from, sweep: arc.sweep, fillAt: arc.from + arc.sweep, fillGrowsBack: true)
             switch showing {
             case .rank:
                 face = Part(middle: middle)
                 faceShade = 1
                 words = 1
-                faceWindow = (middle, (radius + 2) * 2, (radius + 2) * 2)
-                disc = (middle, (radius - 0.4) * 2, (radius - 0.4) * 2)
-                discShown = 1
+                faceWindow = (middle, (wheel.outer + 2) * 2, (wheel.outer + 2) * 2)
+                // The wheel is open in the middle: there is no disc under it
+                disc = (middle, wheel.outer * 2, wheel.outer * 2)
+                discShown = 0
                 ring = whole
                 score = Part(middle: scoreMiddle)
                 // Out of sight, and a little small, behind the dial
@@ -884,17 +918,14 @@ enum FundDial {
                 base = (middle, 0.8, 1, 0, 0)
             case .score:
                 // The face has grown about the ring, which is now at the zoomed ring's middle, and is gone
-                face = Part(middle: CGPoint(x: zoomedRing.middle.x - (ringMiddle.x - middle.x), y: zoomedRing.middle.y - (ringMiddle.y - middle.y)), shown: 0)
+                face = Part(middle: CGPoint(x: zoomedRing.middle.x - (arcMiddle.x - middle.x), y: zoomedRing.middle.y - (arcMiddle.y - middle.y)), shown: 0)
                 faceZoom = zoom
                 faceWindow = (zoomedDisc.middle, zoomedDisc.radius * 2, zoomedDisc.radius * 2)
                 disc = (zoomedDisc.middle, zoomedDisc.radius * 2, zoomedDisc.radius * 2)
                 discShown = 1
-                ring = Ring(
-                    place: Part(middle: zoomedRing.middle), inner: zoomedRing.inner, outer: zoomedRing.outer, from: zoomedRing.start, sweep: zoomedRing.sweep, edgeTurn: zoomedRing.edgeTurn,
-                    limeInner: zoomedLime.inner, limeOuter: zoomedLime.outer, limeAt: zoomedLime.start, limeGrowsBack: false
-                )
+                ring = Ring(place: Part(middle: zoomedRing.middle), inner: zoomedRing.inner, outer: zoomedRing.outer, from: zoomedRing.start, sweep: zoomedRing.sweep, fillAt: zoomedRing.start, fillGrowsBack: false)
                 // Out with the face, which carries it up past the rim
-                score = Part(middle: CGPoint(x: zoomedRing.middle.x + (scoreMiddle.x - ringMiddle.x) * zoom, y: zoomedRing.middle.y + (scoreMiddle.y - ringMiddle.y) * zoom), scale: zoom, shown: 0)
+                score = Part(middle: CGPoint(x: zoomedRing.middle.x + (scoreMiddle.x - arcMiddle.x) * zoom, y: zoomedRing.middle.y + (scoreMiddle.y - arcMiddle.y) * zoom), scale: zoom, shown: 0)
                 rim = Part(middle: CGPoint(x: 100, y: 100))
                 rimGround = 1
                 rimSides = 0
@@ -903,7 +934,8 @@ enum FundDial {
             case .parts:
                 // 454:10528, each part's middle in the picture's 364 × 321, which starts 82 before the dial's
                 // 200 and 9 over it
-                let tilted = Part(middle: CGPoint(x: 98.7, y: 81.5), scale: 1.312, squash: 0.571)
+                // The wheel is wider than the watch's dial the picture is of (94.9), and is drawn as large as that was
+                let tilted = Part(middle: CGPoint(x: 98.7, y: 81.5), scale: 1.312 * 94.9 / wheel.outer, squash: 0.571)
                 // Where a point of the dial's 200 is on the tilted face
                 func onFace(_ point: CGPoint) -> CGPoint {
                     CGPoint(x: tilted.middle.x + (point.x - middle.x) * tilted.scale, y: tilted.middle.y + (point.y - middle.y) * tilted.scale * tilted.squash)
@@ -917,12 +949,12 @@ enum FundDial {
                 discShown = 0
                 var apartRing = whole
                 if apart >= 2 {
-                    apartRing.place = Part(middle: CGPoint(x: 97.0, y: 188.8), scale: 1.572, squash: 0.445)
-                    apartRing.shadow = 0.06
-                    // The ring is off the dial, and what was under it is seen
-                    footCovered = 0
+                    // As large as the picture's ring (43 out), which the half ring is wider than; and higher than
+                    // that ring's middle (188.8), since only its lower half is there
+                    apartRing.place = Part(middle: CGPoint(x: 97.0, y: 176), scale: 1.572 * 43 / arc.outer, squash: 0.445)
+                    apartRing.shadow = 0.25
                 } else {
-                    apartRing.place = Part(middle: onFace(ringMiddle), scale: tilted.scale, squash: tilted.squash)
+                    apartRing.place = Part(middle: onFace(arcMiddle), scale: tilted.scale, squash: tilted.squash)
                 }
                 ring = apartRing
                 // The picture has the score nearly upright on its disc; until the disc is out it is on the face
@@ -944,43 +976,110 @@ enum FundDial {
         }
     }
 
+    // MARK: The dial as it now stands (917:6334)
+
+    // 917:6334, which took the place of the watch's dial on a fund's page (541:11225): a soft wheel with the rank
+    // at its top between "FUND" and "RANK", open in the middle, where "SCORE", the score and a half ring are.
+    // Every value is the frame's own, read from the Figma file, and brought to the dial's 200: the frame's
+    // 215 × 211 less 6.9 across and 4 down, so that the wheel's middle is where the watch's dial had its own.
+    /// 917:6335: the wheel, 201 across about the dial's middle and open inside 54.45 hundredths of its radius,
+    /// with a line 1 thick inside its two edges
+    static let wheel = (outer: CGFloat(100.5), inner: CGFloat(54.72), line: CGFloat(1))
+    /// Where the wheel's colours start, in degrees from its trailing side, clockwise: the frame's angular
+    /// gradient, as its transform turns it
+    static let wheelTurn = 115.0
+    /// The wheel's two shadows: the shade inside its edges, 0 6 14, and the one it casts, 0 3 36, both at 9%
+    static let wheelShade = (soft: CGFloat(7), down: CGFloat(6))
+    static let wheelCast = (soft: CGFloat(18), down: CGFloat(3))
+    /// 917:6338: the half ring under the score, about a point 2.5 under the wheel's middle: 96 down and 99
+    /// across, open inside 59.3 hundredths of its radius, from 101.66 degrees round from the top to 257.16. The
+    /// frame turns its ellipse a quarter turn, and its shadows with it: the one it casts falls to the trailing
+    /// side (3 0 6 at 11%), and the shade inside it is at its leading edges (6 0 14 at 9%)
+    static let arcMiddle = CGPoint(x: 99.6, y: 101)
+    static let arc = (inner: CGFloat(28.47), outer: CGFloat(48), wide: CGFloat(99.0 / 96), from: 101.66, sweep: 155.5)
+    static let arcShade = (soft: CGFloat(7), across: CGFloat(6))
+    static let arcCast = (soft: CGFloat(3), across: CGFloat(3))
+    /// How far along the pale ground from the fill's end its white has gone to the ground's own tint: the 40
+    /// degrees the frame's ground is long
+    static let arcPale = 40.0
+    /// The share of the ring that is filled for a score: as much as the score is of five. The frame's ring is
+    /// drawn for 3.7 (74.3 hundredths of it filled), under a score written as 4.3
+    static func share(score: Double) -> Double { min(1, max(0, score / 5)) }
+    /// The owner asked for the dial to say how a fund stands by its colours, which the frame has one of each of
+    /// (a yellow wheel, a gold ring): the wheel's yellow is a soft red once the rank is after the seventh
+    /// (`FundRanking.best`), and the ring is lime green for a good score, from 4 as the lists' ratings go green,
+    /// and red for one under it
+    static func fallen(rank: String) -> Bool { (Int(rank) ?? 1) > FundRanking.best }
+    static func good(score: Double) -> Bool { score >= 4 }
+    /// How the dial goes from one of its colours to the other, as it is turned from a rank to the next
+    static let toneChange = Animation.easeInOut(duration: 0.35)
+
     // The rank and the score
-    /// The rank's numeral: 22.6 × 32.4, its middle here: up against the top of the dial, over the "60" (541:11228).
-    /// With the middle lifted the rank is on it, under the "60", and not over the minute track
+    /// 917:6336: the rank, its middle here: 3 before the wheel's middle, as the frame has it, between "FUND"
+    /// and "RANK". Outfit Bold 41 in the frame; the dial's own face here, which is the wider: one figure at 41,
+    /// and two at 38, where they are as wide as the frame's two (43.85) and clear of the words
+    static let rankMiddle = CGPoint(x: 96.5, y: 22.5)
+    /// The ranks as if written round the wheel in order (`RankRing`), which the owner asked a turn to move the
+    /// rank by: each an hour on from the last, as far round as a turn of one rank is, the next rank down the
+    /// list waiting before the top so that a clockwise turn brings it there. They are `rankOut` from the wheel's
+    /// middle, the top one `rankAt` degrees round, where the frame's rank is
+    static let rankHour = 30.0
+    static let rankOut: CGFloat = hypot(rankMiddle.x - middle.x, rankMiddle.y - middle.y)
+    static let rankAt = Double(atan2(rankMiddle.x - middle.x, middle.y - rankMiddle.y)) * 180 / .pi
+    /// A rank going round is seen through a window at the wheel's top, between the wheel's two words: all of it
+    /// within `clear` either side of the frame's rank, none of it from `gone`; and it fades as it goes, all of
+    /// it there within `near` degrees of the top and none from `far`, a little smaller as it goes
+    static let rankWindow = (clear: CGFloat(23), gone: CGFloat(30), near: 6.0, far: 24.0, small: CGFloat(0.9))
+    /// As many digits as says that all of a rank's are in
+    static let allDigits = 9
+    static func rankFigure(_ rank: String) -> CGFloat { rank.count > 1 ? 38 : 41 }
+    /// 917:6339: the score, in the wheel's opening
+    static let scoreMiddle = CGPoint(x: 99.1, y: 103.5)
+    /// The numeral of the dial as a picture: 22.6 × 32.4
     static let rankSize = CGSize(width: 22.6, height: 32.4)
-    static let rankMiddle = CGPoint(x: 99.7, y: liftedMiddle ? 38.5 : 20.3)
-    /// The score, over the dial's middle (541:11229)
-    static let scoreMiddle = CGPoint(x: 99.9, y: 96.6)
-    /// Where the three were before 541:11225, which the dial as a picture still has (437:7139): the ring higher,
-    /// with the score over it and the rank under the "60"
+    /// Where the three are on the dial as a picture (437:7139), the watch's dial that the explore page's top,
+    /// the introduction and the page's last part still draw: the ring, with the score over it and the rank
+    /// under the "60"
     static let pictured = (ring: CGPoint(x: 100.3, y: 108.2), rank: CGPoint(x: 100.56, y: liftedMiddle ? 36 : 31.8), score: CGPoint(x: 100.4, y: 73.5))
 
-    // The words on the dial (541:11237, 541:11238) and the line round it (541:11226), measured off the frame's
-    // render at four times its size and brought to the dial's own 200 (the frame has the dial at 196.25)
-    /// "FUND RANK" over the top of the dial, outside it: each letter where the frame has it, in degrees round
-    /// from the top about a point 1.6 over the dial's middle, its foot 101.3 out and its capitals 11 tall
-    static let rankWord = (
-        letters: Array("FUNDRANK"), at: [-31.6, -23.4, -14.7, -5.8, 7.3, 15.8, 24.5, 33.4],
-        about: CGPoint(x: 100, y: 96.9), out: CGFloat(101.3), tall: CGFloat(11)
-    )
-    /// "SCORE" over the score, inside the dial: about a point a little over the ring's middle, its foot 49.8 out
-    static let scoreWord = (
-        letters: Array("SCORE"), at: [-35.0, -18.4, 0, 18.4, 35.0],
-        about: CGPoint(x: 100, y: 128.4), out: CGFloat(49.8), tall: CGFloat(11.1)
-    )
-    /// The line round the dial: an ellipse a hair taller than wide, open over the top where "FUND RANK" is,
-    /// 39.5 degrees either side
-    static let bezel = (middle: CGPoint(x: 100.6, y: 100.8), across: CGFloat(106.2), down: CGFloat(107.3), open: 39.5, line: CGFloat(1.05))
-    /// The faces the words are in: the owner asked for all of the dial's lettering in the rank's own face
-    static let rankWordFace = UIFont(name: rankFace, size: 100) ?? UIFont.systemFont(ofSize: 100, weight: .medium)
-    static let scoreWordFace = rankWordFace
-    /// The score's size in the rank's face: its figures as tall as the frame's (14.2)
+    // The words on the dial (917:6340, 917:6337). Figma has them as text on a path, which its export does not
+    // give as text: each letter's foot and how far it is turned are taken off the frame's own outlines of them
+    /// "FUND" and "RANK" either side of the rank, on an ellipse 189 × 221: Outfit Medium 13 in the frame, its
+    /// capitals 9.15 tall
+    static let rankLetters: [Letter] = [
+        Letter("F", 38.69, 45.17, -45.45), Letter("U", 46.70, 38.15, -39.20), Letter("N", 56.27, 31.20, -31.92), Letter("D", 67.16, 25.38, -23.91),
+        Letter("R", 130.32, 23.81, 21.22), Letter("A", 139.86, 28.26, 28.17), Letter("N", 149.94, 34.56, 35.68), Letter("K", 159.28, 42.06, 42.87),
+    ]
+    static let rankLettersTall: CGFloat = 9.15
+    /// "SCORE" over the score, on a circle 79 across: Outfit Medium 15 in the frame, its capitals 10.6 tall
+    static let scoreLetters: [Letter] = [
+        Letter("S", 74.74, 88.55, -39.69), Letter("C", 85.55, 82.34, -21.22), Letter("O", 98.70, 79.87, -1.33), Letter("R", 112.28, 81.70, 19.02),
+        Letter("E", 122.81, 86.87, 36.28),
+    ]
+    static let scoreLettersTall: CGFloat = 10.6
+    /// The face the words are in: the dial's own, as the owner asked of all its lettering
+    static let wordFace = UIFont(name: rankFace, size: 100) ?? UIFont.systemFont(ofSize: 100, weight: .medium)
+    /// The score's size: GT Walsheim Medium 20, as the frame has it
     static let scoreSize: CGFloat = 20
-    /// The dial's one face, for a rank other than 1 and all its lettering: GT Walsheim Medium, as the owner asked
+    /// The dial's one face, for the rank and all its lettering: GT Walsheim Medium, as the owner asked
     static let rankFace = "GTWalsheimTrial-Md"
-    /// A rank's size: one figure as tall as the picture's numeral (32.4), two at 34 to go between the markers
-    /// either side of twelve as the one figure does
+    /// A rank's size on the dial as a picture: one figure as tall as the picture's numeral (32.4), two at 34 to
+    /// go between the markers either side of twelve as the one figure does
     static func rankSize(_ rank: String) -> CGFloat { rank.count > 1 ? 34 : 46 }
+
+    /// A letter of a word on the dial: where its foot's middle is in the dial's 200, and how far it is turned
+    /// from upright, in degrees, clockwise
+    struct Letter {
+        let letter: Character
+        let foot: CGPoint
+        let turned: Double
+
+        init(_ letter: Character, _ x: CGFloat, _ y: CGFloat, _ turned: Double) {
+            self.letter = letter
+            foot = CGPoint(x: x, y: y)
+            self.turned = turned
+        }
+    }
 
     /// The dial's own colours, none of which has a token
     enum Ink {
@@ -1015,8 +1114,47 @@ enum FundDial {
         static let markerShadow = Color.black.opacity(0.38) // Gap: black 38%, a marker's shadow, is unbound
         static let enamelLine = Color.black.opacity(0.16) // Gap: black 16%, the frame's shade on the enamel, is unbound
         static let disc = Color(hex: 0xF7F7F7) // Gap: #F7F7F7, the zoomed dial's disc, is unbound
-        static let word = Color(hex: 0x9F9F9F) // Gap: #9F9F9F, the words on the dial, is unbound
-        static let bezel = Color(hex: 0xD9D9D9) // Gap: #D9D9D9, the line round the dial, is unbound
+        static let word = Color(hex: 0x9F9F9F) // Gap: #9F9F9F, "SCORE", is unbound
+        static let score = Color.black.opacity(0.93) // Gap: black 93%, the score, is unbound
+        /// 917:6335's angular gradient, from `wheelTurn` round
+        static let wheel: [Gradient.Stop] = [
+            .init(color: Color(hex: 0xEDE9E5), location: 0), // Gap: #EDE9E5, the wheel, is unbound
+            .init(color: Color(hex: 0xF7F6E6), location: 0.4464), // Gap: #F7F6E6, the wheel at its top, is unbound
+            .init(color: Color(hex: 0xF0E9AD), location: 0.6339), // Gap: #F0E9AD, the wheel's yellow, is unbound
+            .init(color: Color(hex: 0xE6E4D7), location: 0.8374), // Gap: #E6E4D7, the wheel, is unbound
+            .init(color: Color(hex: 0xEBEAE7), location: 1), // Gap: #EBEAE7, the wheel, is unbound
+        ]
+        /// The same wheel after the seventh rank, as the owner asked: its yellow a soft red, and the cream at its top
+        /// a little pink
+        static let wheelFallen: [Gradient.Stop] = [
+            .init(color: Color(hex: 0xEDE9E5), location: 0), // Gap: #EDE9E5, the wheel, is unbound
+            .init(color: Color(hex: 0xF7EDE8), location: 0.4464), // Gap: #F7EDE8, the fallen wheel at its top, is unbound
+            .init(color: Color(hex: 0xF2C4B8), location: 0.6339), // Gap: #F2C4B8, the fallen wheel's soft red, is unbound
+            .init(color: Color(hex: 0xE8DDD8), location: 0.8374), // Gap: #E8DDD8, the fallen wheel, is unbound
+            .init(color: Color(hex: 0xEBEAE7), location: 1), // Gap: #EBEAE7, the wheel, is unbound
+        ]
+        static let wheelUnder = Color(hex: 0xEDE9E5) // Gap: #EDE9E5, what the wheel's shadow is cast from, is unbound
+        static let wheelLine = Color(hex: 0xE6E6E6) // Gap: #E6E6E6, the line inside the wheel's edges, is unbound
+        static let wheelShade = Color.black.opacity(0.09) // Gap: black 9%, the wheel's two shadows, is unbound
+        /// The ring's fill for a good score, from the fill's end round: lime green, as the owner asked, in place of
+        /// 917:6338's gold, lighter and deeper along it as that gradient is
+        static let fillGood: [Gradient.Stop] = [
+            .init(color: Color(hex: 0x9FE600), location: 0), // Gap: #9FE600, the lime at its end, is unbound
+            .init(color: Color(hex: 0xB1FD00), location: 0.2953), // Gap: #B1FD00, the ring's lime, is unbound
+            .init(color: Color(hex: 0xCBFF5C), location: 0.4464), // Gap: #CBFF5C, the lime at its far end, is unbound
+            .init(color: Color(hex: 0xCBFF5C), location: 1), // Gap: #CBFF5C again, to the gradient's end
+        ]
+        /// And for a score that is not: red
+        static let fillPoor: [Gradient.Stop] = [
+            .init(color: Color(hex: 0xE2463B), location: 0), // Gap: #E2463B, the red at its end, is unbound
+            .init(color: Color(hex: 0xF4594D), location: 0.2953), // Gap: #F4594D, the ring's red, is unbound
+            .init(color: Color(hex: 0xFF8A78), location: 0.4464), // Gap: #FF8A78, the red at its far end, is unbound
+            .init(color: Color(hex: 0xFF8A78), location: 1), // Gap: #FF8A78 again, to the gradient's end
+        ]
+        static let arcWhite = Color(hex: 0xF8F8F6) // Gap: #F8F8F6, the ring's ground by the fill, is unbound
+        static let arcTint = Color(hex: 0xF7F1C1) // Gap: #F7F1C1, the ring's ground at its end (the frame's gradient there), is unbound
+        static let arcShade = Color.black.opacity(0.09) // Gap: black 9%, the shade inside the ring, is unbound
+        static let arcCast = Color.black.opacity(0.11) // Gap: black 11%, the shadow the ring casts, is unbound
         static let dialShadow = Color.black.opacity(0.09) // Gap: black 9%, the shadow the dial casts, is unbound
         static let dialShade = Color.black.opacity(0.07) // Gap: black 7%, the shade inside the dial's top edge, is unbound
         static let rim = Color(hex: 0xFCFCFC) // Gap: #FCFCFC, the zoomed dial's minute track, is unbound
@@ -1132,11 +1270,11 @@ enum FundDial {
 
     // MARK: The dial as a picture
 
-    /// The whole dial as a picture, for where it is shown and not used: its face, the shade inside its top edge,
-    /// its markers, the ring with as much lime as the score has, the score and the rank, all in at once, with
-    /// nothing to tap or turn. `cast` is the shadow it casts: how dark, and how soft. `worded` is the dial as it
-    /// now stands (541:11225), with its words, the line round it and the ring over its foot; without it, the
-    /// dial as the explore page's top has it (437:7139). `spin` is how far its outer part has been turned
+    /// The whole dial as a picture, for where it is shown and not used, all of it in at once, with nothing to tap
+    /// or turn. `worded` is the dial as a fund's page now has it (917:6334), which the sheet that opens out of it
+    /// carries and the introduction draws; without it, the watch's dial as the explore page's top has it (437:7139): its face, the shade
+    /// inside its top edge, the ring with as much lime as the score has, the score and the rank. `cast` is the
+    /// shadow that one casts: how dark, and how soft. `spin` is how far the outer part has been turned
     struct Still: View {
         var rank = "1"
         var score = 3.7
@@ -1148,25 +1286,55 @@ enum FundDial {
         var scored = true
 
         var body: some View {
-            let lime = scored ? limeSweep(score: score) : 0
-            let ringAt = worded ? ringMiddle : pictured.ring
+            if worded { whole } else { watch }
+        }
+
+        /// 917:6334
+        private var whole: some View {
             ZStack(alignment: .topLeading) {
-                if worded {
-                    Bezel()
-                        .position(x: FundRankBadge.side / 2, y: FundRankBadge.side / 2)
-                }
+                WheelCast()
+                Wheel(fallen: fallen(rank: rank))
+                    .rotationEffect(.degrees(spin), anchor: UnitPoint(x: middle.x / FundRankBadge.side, y: middle.y / FundRankBadge.side))
+                WheelEdge()
+                Letters(letters: rankLetters, tall: rankLettersTall, ink: ColorScale.contentTertiary)
+                Letters(letters: scoreLetters, tall: scoreLettersTall, ink: Ink.word)
+                    .opacity(scored ? 1 : 0)
+                ScoreArc(inner: arc.inner, outer: arc.outer, from: arc.from, sweep: arc.sweep, fillAt: arc.from + arc.sweep, growsBack: true, filled: scored ? arc.sweep * share(score: score) : 0, good: good(score: score))
+                    .frame(width: FundRankBadge.side, height: FundRankBadge.side)
+                    .scaleEffect(scored ? 1 : 0.84)
+                    .opacity(scored ? 1 : 0)
+                    .position(arcMiddle)
+                // Gap: GT Walsheim Medium 20, as the frame has it; no text style
+                Text(verbatim: String(format: "%.1f", scored ? score : 0)) // ds-lint-ignore: no_raw_text
+                    .font(.custom(rankFace, fixedSize: scoreSize)) // ds-lint-ignore: no_hand_set_type
+                    .foregroundStyle(Ink.score)
+                    .contentTransition(.numericText(value: scored ? score : 0))
+                    .fixedSize()
+                    .opacity(scored ? 1 : 0)
+                    .position(scoreMiddle)
+                // Gap: Outfit Bold 41 in the frame; GT Walsheim Medium here (`rankFigure`), which has no text style
+                Text(verbatim: rank) // ds-lint-ignore: no_raw_text
+                    .font(.custom(rankFace, fixedSize: rankFigure(rank))) // ds-lint-ignore: no_hand_set_type
+                    .foregroundStyle(ColorScale.contentPrimary)
+                    .fixedSize()
+                    .position(rankMiddle)
+            }
+            .frame(width: FundRankBadge.side, height: FundRankBadge.side)
+        }
+
+        /// 437:7139
+        private var watch: some View {
+            let lime = scored ? limeSweep(score: score) : 0
+            return ZStack(alignment: .topLeading) {
                 Circle()
                     .fill(Ink.disc)
                     .frame(width: (radius - 0.4) * 2, height: (radius - 0.4) * 2)
                     .shadow(color: Color.black.opacity(cast.shade), radius: cast.soft, x: 0, y: 2) // Gap: the dial's own shadow, which is not a Shadow style. ds-lint-ignore: no_raw_shadow
                     .position(middle)
-                Face(lettering: worded ? 0 : 1)
+                Face()
                     .rotationEffect(.degrees(spin), anchor: UnitPoint(x: middle.x / FundRankBadge.side, y: middle.y / FundRankBadge.side))
                 TopShade()
                 // No hour markers: the dial's only colour is its lime
-                if worded {
-                    ArcWord(word: scoreWord.letters, at: scoreWord.at, about: scoreWord.about, out: scoreWord.out, tall: scoreWord.tall, face: scoreWordFace)
-                }
                 ZStack {
                     if glowingRing {
                         GlowRing(
@@ -1186,7 +1354,7 @@ enum FundDial {
                 .frame(width: FundRankBadge.side, height: FundRankBadge.side)
                 .scaleEffect(scored ? 1 : 0.84)
                 .opacity(scored ? 1 : 0)
-                .position(ringAt)
+                .position(pictured.ring)
                 // Gap: in the rank's face, as on a fund's page
                 Text(verbatim: String(format: "%.1f", scored ? score : 0)) // ds-lint-ignore: no_raw_text
                     .font(.custom(FundDial.rankFace, fixedSize: FundDial.scoreSize)) // ds-lint-ignore: no_hand_set_type
@@ -1194,7 +1362,7 @@ enum FundDial {
                     .contentTransition(.numericText(value: scored ? score : 0))
                     .fixedSize()
                     .opacity(scored ? 1 : 0)
-                    .position(worded ? scoreMiddle : pictured.score)
+                    .position(pictured.score)
                 Group {
                     if rank == "1" {
                         One()
@@ -1208,75 +1376,227 @@ enum FundDial {
                             .frame(height: rankSize.height)
                     }
                 }
-                .position(worded ? rankMiddle : pictured.rank)
+                .position(pictured.rank)
             }
             .frame(width: FundRankBadge.side, height: FundRankBadge.side)
         }
     }
 
-    // MARK: The words on the dial
+    // MARK: The wheel (917:6335)
 
-    /// A word round a circle, each letter upright to the circle where it is given: `at` degrees round from the
-    /// top about `about`, its foot `out` from it and its capitals `tall`. Drawn in the dial's own 200 × 200
-    struct ArcWord: View {
-        let word: [Character]
-        let at: [Double]
-        let about: CGPoint
-        let out: CGFloat
-        let tall: CGFloat
-        let face: UIFont
-        /// How far outside the dial's 200 there is room to draw
-        var margin: CGFloat = 0
+    /// The wheel's outline in the dial's 200: its round, and the round of its opening the other way about, so
+    /// that the opening is one however it is filled or shaded. Each is `inset` into the wheel
+    struct WheelBand: Shape {
+        var inset: CGFloat = 0
 
-        var body: some View {
-            Canvas { context, _ in
-                Self.draw(word, at: at, about: about, out: out, tall: tall, face: face, in: &context, moved: margin)
-            }
-            .frame(width: FundRankBadge.side + margin * 2, height: FundRankBadge.side + margin * 2)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-        }
-
-        /// The letters, in a drawing whose origin is `moved` before the dial's
-        static func draw(_ word: [Character], at: [Double], about: CGPoint, out: CGFloat, tall: CGFloat, face: UIFont, in context: inout GraphicsContext, moved: CGFloat) {
-            // The size at which the face's capitals are `tall`, and how far over a letter's foot the middle
-            // of its line is
-            let size = tall / max(face.capHeight / face.pointSize, 0.1)
-            let rise = (face.ascender + face.descender) / 2 / face.pointSize * size
-            for (letter, degrees) in zip(word, at) {
-                var spot = context
-                let place = point(out: out + rise, degrees: degrees, about: about)
-                spot.translateBy(x: place.x + moved, y: place.y + moved)
-                spot.rotate(by: .degrees(degrees))
-                let drawn = Text(verbatim: String(letter)) // ds-lint-ignore: no_raw_text
-                    .font(Font(face.withSize(size))) // ds-lint-ignore: no_hand_set_type
-                    .foregroundStyle(Ink.word)
-                spot.draw(drawn, at: .zero, anchor: .center)
-            }
+        func path(in rect: CGRect) -> Path {
+            var path = Path()
+            path.addArc(center: middle, radius: wheel.outer - inset, startAngle: .degrees(0), endAngle: .degrees(360), clockwise: false)
+            path.closeSubpath()
+            path.addArc(center: middle, radius: wheel.inner + inset, startAngle: .degrees(360), endAngle: .degrees(0), clockwise: true)
+            path.closeSubpath()
+            return path
         }
     }
 
-    /// 541:11226, 541:11237: the thin line round the dial, open over the top, and "FUND RANK" in the opening.
-    /// Both are outside the dial's 200, so it is drawn with room round it
-    struct Bezel: View {
-        static let margin: CGFloat = 26
+    /// The wheel in its colours, which go round it from `wheelTurn`: this is what a turn takes round. `fallen`,
+    /// its yellow is a soft red, which comes over the yellow as the dial is turned past the seventh rank
+    struct Wheel: View {
+        var fallen = false
+
+        var body: some View {
+            ZStack {
+                band(Ink.wheel)
+                band(Ink.wheelFallen)
+                    .opacity(fallen ? 1 : 0)
+            }
+            .frame(width: FundRankBadge.side, height: FundRankBadge.side)
+            .accessibilityHidden(true)
+        }
+
+        private func band(_ stops: [Gradient.Stop]) -> some View {
+            WheelBand()
+                .fill(
+                    AngularGradient(
+                        stops: stops, center: UnitPoint(x: middle.x / FundRankBadge.side, y: middle.y / FundRankBadge.side),
+                        startAngle: .degrees(wheelTurn), endAngle: .degrees(wheelTurn + 360)
+                    )
+                )
+        }
+    }
+
+    /// The shade inside the wheel's edges (0 6 14 at 9%: under its top, and under its opening) and the line
+    /// inside them, which stay where they are as the wheel is turned
+    struct WheelEdge: View {
+        var body: some View {
+            ZStack {
+                // White, which the shade is cast on, laid over the wheel so that only the shade darkens it
+                WheelBand()
+                    .fill(Ink.channelLight.shadow(.inner(color: Ink.wheelShade, radius: wheelShade.soft, x: 0, y: wheelShade.down))) // Gap: the frame's 0 6 14 at 9% inside the wheel, which is not a Shadow style. ds-lint-ignore: no_raw_shadow
+                    .blendMode(.multiply)
+                WheelBand(inset: wheel.line / 2)
+                    .stroke(Ink.wheelLine, lineWidth: wheel.line) // Gap: the wheel's line is 1 thick, not the hairline
+            }
+            .frame(width: FundRankBadge.side, height: FundRankBadge.side)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+    }
+
+    /// The shadow the wheel casts, 0 3 36 at 9%, on the page and into its own opening
+    struct WheelCast: View {
+        var body: some View {
+            WheelBand()
+                .fill(Ink.wheelUnder)
+                .shadow(color: Ink.wheelShade, radius: wheelCast.soft, x: 0, y: wheelCast.down) // Gap: the frame's 0 3 36 at 9%, which is not a Shadow style. ds-lint-ignore: no_raw_shadow
+                .frame(width: FundRankBadge.side, height: FundRankBadge.side)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
+
+    // MARK: The words on the dial
+
+    /// A word on the dial, each letter where the frame has it (`Letter`), its capitals `tall`. Drawn in the
+    /// dial's own 200 × 200
+    struct Letters: View {
+        let letters: [Letter]
+        let tall: CGFloat
+        let ink: Color
 
         var body: some View {
             Canvas { context, _ in
-                var line = Path()
-                // Round from one side of the opening, by the foot, to the other
-                let steps = 180
-                for step in 0...steps {
-                    let degrees = bezel.open + (360 - bezel.open * 2) * Double(step) / Double(steps)
-                    let turn = degrees * .pi / 180
-                    let place = CGPoint(x: bezel.middle.x + bezel.across * CGFloat(sin(turn)) + Self.margin, y: bezel.middle.y - bezel.down * CGFloat(cos(turn)) + Self.margin)
-                    if step == 0 { line.move(to: place) } else { line.addLine(to: place) }
+                // The size at which the face's capitals are `tall`, and how far over a letter's foot the middle
+                // of its line is
+                let face = wordFace
+                let size = tall / max(face.capHeight / face.pointSize, 0.1)
+                let rise = (face.ascender + face.descender) / 2 / face.pointSize * size
+                for its in letters {
+                    var spot = context
+                    spot.translateBy(x: its.foot.x, y: its.foot.y)
+                    spot.rotate(by: .degrees(its.turned))
+                    let drawn = Text(verbatim: String(its.letter)) // ds-lint-ignore: no_raw_text
+                        .font(Font(face.withSize(size))) // ds-lint-ignore: no_hand_set_type
+                        .foregroundStyle(ink)
+                    spot.draw(drawn, at: CGPoint(x: 0, y: -rise), anchor: .center)
                 }
-                context.stroke(line, with: .color(Ink.bezel), style: StrokeStyle(lineWidth: bezel.line, lineCap: .butt, lineJoin: .round)) // Gap: the line round the dial is 1.05, not the hairline
-                ArcWord.draw(rankWord.letters, at: rankWord.at, about: rankWord.about, out: rankWord.out, tall: rankWord.tall, face: rankWordFace, in: &context, moved: Self.margin)
             }
-            .frame(width: FundRankBadge.side + Self.margin * 2, height: FundRankBadge.side + Self.margin * 2)
+            .frame(width: FundRankBadge.side, height: FundRankBadge.side)
             .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+    }
+
+    // MARK: The ranks round the wheel
+
+    /// The ranks as if written round the wheel in order, an hour apart: the wheel turned `turned` degrees from
+    /// where the rank `anchor` was at its top. The rank at the top and the one either side of it are drawn, each
+    /// where it is round the wheel and turned as the wheel is there, through the window between the wheel's
+    /// words (`rankWindow`). `digits` is how many of the top rank's digits are in, as the dial ripples in; the
+    /// ranks either side are there only once all of them are
+    struct RankRing: View, Animatable {
+        var turned: Double
+        let anchor: Int
+        let ranks: Int
+        var digits: Int
+
+        var animatableData: Double {
+            get { turned }
+            set { turned = newValue }
+        }
+
+        var body: some View {
+            let last = max(ranks, 1)
+            let top = min(max(anchor + Int((turned / rankHour).rounded()), 1), last)
+            ZStack(alignment: .topLeading) {
+                ForEach(Array(max(top - 1, 1)...min(top + 1, last)), id: \.self) { rank in
+                    // How far round from the top this rank is
+                    let round = turned - Double(rank - anchor) * rankHour
+                    let away = min(max((abs(round) - rankWindow.near) / (rankWindow.far - rankWindow.near), 0), 1)
+                    let written = String(rank)
+                    // Gap: Outfit Bold 41 in the frame, which the app does not have; GT Walsheim Medium here
+                    // (`rankFigure`), which has no text style
+                    Text(verbatim: digits >= allDigits ? written : rank == top ? String(written.prefix(digits)) : "") // ds-lint-ignore: no_raw_text
+                        .font(.custom(rankFace, fixedSize: rankFigure(written))) // ds-lint-ignore: no_hand_set_type
+                        .foregroundStyle(ColorScale.contentPrimary)
+                        .contentTransition(.numericText(value: Double(rank)))
+                        .fixedSize()
+                        .scaleEffect(1 - (1 - rankWindow.small) * CGFloat(away))
+                        .rotationEffect(.degrees(round))
+                        .opacity(1 - away * away * (3 - 2 * away))
+                        .position(point(out: rankOut, degrees: rankAt + round))
+                }
+            }
+            .frame(width: FundRankBadge.side, height: FundRankBadge.side)
+            .mask {
+                // The window: across the wheel's top between its two words, soft at its two sides
+                LinearGradient(
+                    stops: [
+                        .init(color: Color.black.opacity(0), location: (rankMiddle.x - rankWindow.gone) / FundRankBadge.side), // ds-lint-ignore: no_colour_literal
+                        .init(color: Color.black, location: (rankMiddle.x - rankWindow.clear) / FundRankBadge.side), // ds-lint-ignore: no_colour_literal
+                        .init(color: Color.black, location: (rankMiddle.x + rankWindow.clear) / FundRankBadge.side), // ds-lint-ignore: no_colour_literal
+                        .init(color: Color.black.opacity(0), location: (rankMiddle.x + rankWindow.gone) / FundRankBadge.side), // ds-lint-ignore: no_colour_literal
+                    ],
+                    startPoint: .leading, endPoint: .trailing
+                )
+            }
+            .accessibilityHidden(true)
+        }
+    }
+
+    // MARK: The score's half ring (917:6338)
+
+    /// The half ring about the middle of its frame: its pale ground, and its fill, `filled` degrees of it from
+    /// `fillAt`: lime green for a good score, and red for one that is not. The frame fills the ring with one
+    /// angular gradient whose two ends meet where the fill stops: gold going round one way from there, and the
+    /// ground's white going to its tint the other. Here the fill and the ground are two bands that meet there,
+    /// so that the fill can go round with the score
+    struct ScoreArc: View {
+        var inner: CGFloat
+        var outer: CGFloat
+        var from: Double
+        var sweep: Double
+        var fillAt: Double
+        var growsBack: Bool
+        var filled: Double
+        var good = true
+        /// How much of the shadow it casts is there
+        var shadow: Double = 1
+
+        /// The ground's colours, to where the fill stops (the gradient's end): white there, and its tint from
+        /// `arcPale` degrees before it
+        private static let ground: [Gradient.Stop] = [
+            .init(color: Ink.arcTint, location: 0), .init(color: Ink.arcTint, location: 1 - arcPale / 360), .init(color: Ink.arcWhite, location: 1),
+        ]
+
+        var body: some View {
+            // Where the fill stops, which moves with the score
+            let seam = growsBack ? fillAt - filled : fillAt + filled
+            let whole = Band(inner: inner, outer: outer, from: from, sweep: sweep)
+            ZStack {
+                whole
+                    .fill(Ink.arcTint)
+                    .shadow(color: Ink.arcCast.opacity(shadow), radius: arcCast.soft, x: arcCast.across, y: 0) // Gap: the frame's 0 3 6 at 11%, turned with its ellipse; not a Shadow style. ds-lint-ignore: no_raw_shadow
+                // The bands are drawn from the top and turned to where the fill stops
+                Band(inner: inner, outer: outer, from: -(sweep - filled), sweep: sweep - filled)
+                    .fill(AngularGradient(stops: Self.ground, center: .center, startAngle: .degrees(-90), endAngle: .degrees(270)))
+                    .scaleEffect(x: growsBack ? 1 : -1)
+                    .rotationEffect(.degrees(seam))
+                // The red, and the green over it for a good score
+                ForEach([false, true], id: \.self) { green in
+                    Band(inner: inner, outer: outer, from: 0, sweep: filled)
+                        .fill(AngularGradient(stops: green ? Ink.fillGood : Ink.fillPoor, center: .center, startAngle: .degrees(-90), endAngle: .degrees(270)))
+                        .opacity(green && !good ? 0 : 1)
+                        .scaleEffect(x: growsBack ? 1 : -1)
+                        .rotationEffect(.degrees(seam))
+                }
+                // White, which the shade is cast on, laid over the ring so that only the shade darkens it
+                whole
+                    .fill(Ink.channelLight.shadow(.inner(color: Ink.arcShade, radius: arcShade.soft, x: arcShade.across, y: 0))) // Gap: the frame's 0 6 14 at 9% inside the ring, turned with its ellipse; not a Shadow style. ds-lint-ignore: no_raw_shadow
+                    .blendMode(.multiply)
+            }
+            // 99 across to its 96 down
+            .scaleEffect(x: arc.wide)
             .accessibilityHidden(true)
         }
     }
@@ -1867,7 +2187,8 @@ private struct CoinFaces<Front: View, Back: View>: View, Animatable {
 /// and how far across it has gone, and on letting go how far across and its speed across.
 private struct DialDragAttach: UIViewRepresentable {
     let begins: (CGPoint, CGVector) -> Bool
-    let onChanged: (CGPoint, CGFloat) -> Void
+    /// Where the finger is on the dial, and how far it has gone since the drag began
+    let onChanged: (CGPoint, CGVector) -> Void
     let onEnded: (CGFloat, CGFloat) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -1900,7 +2221,7 @@ private struct DialDragAttach: UIViewRepresentable {
 
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         var begins: (CGPoint, CGVector) -> Bool = { _, _ in false }
-        var onChanged: (CGPoint, CGFloat) -> Void = { _, _ in }
+        var onChanged: (CGPoint, CGVector) -> Void = { _, _ in }
         var onEnded: (CGFloat, CGFloat) -> Void = { _, _ in }
         private weak var anchor: UIView?
         private var pan: UIPanGestureRecognizer?
@@ -1920,9 +2241,10 @@ private struct DialDragAttach: UIViewRepresentable {
         }
 
         @objc private func handle(_ pan: UIPanGestureRecognizer) {
-            let dx = pan.translation(in: pan.view).x
+            let moved = pan.translation(in: pan.view)
+            let dx = moved.x
             switch pan.state {
-            case .began, .changed: onChanged(anchor.map { pan.location(in: $0) } ?? .zero, dx)
+            case .began, .changed: onChanged(anchor.map { pan.location(in: $0) } ?? .zero, CGVector(dx: moved.x, dy: moved.y))
             case .ended, .cancelled, .failed: onEnded(dx, pan.velocity(in: pan.view).x)
             default: break
             }

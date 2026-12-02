@@ -470,39 +470,70 @@ final class MutualFundCatalogueTests: XCTestCase {
         XCTAssertNotNil(UIFont(name: FundDial.rankFace, size: 12))
     }
 
-    /// The dial's words and what the ring covers (541:11225): a letter's place for every letter, either side of
-    /// the top; the markers at the dial's foot hidden while the ring is over them, and only then; and the score
-    /// over the dial's middle with the ring under it
+    /// The dial as a fund's page has it (917:6334): a letter's place for every letter, "FUND" before the rank and
+    /// "RANK" after it, all of them on the wheel; "SCORE", the score and the half ring in the wheel's opening; and
+    /// as much of the ring filled as the score is of five, green for a good score and red for one that is not
     func testTheDialsWords() {
-        for word in [FundDial.rankWord, FundDial.scoreWord] {
-            XCTAssertEqual(word.letters.count, word.at.count)
-            XCTAssertEqual(word.at, word.at.sorted())
-            XCTAssertEqual((word.at.first ?? 0) + (word.at.last ?? 0), 0, accuracy: 2)
+        XCTAssertEqual(String(FundDial.rankLetters.map(\.letter)), "FUNDRANK")
+        XCTAssertEqual(String(FundDial.scoreLetters.map(\.letter)), "SCORE")
+        func out(_ point: CGPoint) -> CGFloat { hypot(point.x - FundDial.middle.x, point.y - FundDial.middle.y) }
+        for word in [FundDial.rankLetters, FundDial.scoreLetters] {
+            // Read from the leading side to the trailing one, each letter turned further round than the last
+            XCTAssertEqual(word.map(\.foot.x), word.map(\.foot.x).sorted())
+            XCTAssertEqual(word.map(\.turned), word.map(\.turned).sorted())
         }
-        XCTAssertEqual(String(FundDial.rankWord.letters), "FUNDRANK")
-        XCTAssertEqual(String(FundDial.scoreWord.letters), "SCORE")
-        // "FUND RANK" is outside the dial and inside the line's opening; "SCORE" is inside the dial
-        XCTAssertGreaterThan(FundDial.rankWord.out, FundDial.radius)
-        XCTAssertLessThan(FundDial.rankWord.at.map { abs($0) }.max() ?? 90, FundDial.bezel.open)
-        XCTAssertLessThan(FundDial.scoreWord.out, FundDial.radius)
-        // The markers at five, six and seven are under the ring; those at four and eight are not
-        for hour in [5, 6, 7] { XCTAssertEqual(FundDial.markerShows(at: Double(hour) * 30, foot: 1), 0, "\(hour)") }
-        for hour in [1, 2, 4, 8, 10, 11] { XCTAssertEqual(FundDial.markerShows(at: Double(hour) * 30, foot: 1), 1, "\(hour)") }
-        for hour in [5, 6, 7] { XCTAssertEqual(FundDial.markerShows(at: Double(hour) * 30), 1, "\(hour)") }
-        XCTAssertEqual(FundDial.markerShows(at: 0, foot: 1), 0)
-        // The foot is covered while the ring is on the dial, and not once it is off it
-        XCTAssertEqual(FundDial.Places(.rank).footCovered, 1)
-        XCTAssertEqual(FundDial.Places(.parts, apart: 1).footCovered, 1)
-        XCTAssertEqual(FundDial.Places(.parts, apart: 2).footCovered, 0)
+        for letter in FundDial.rankLetters {
+            XCTAssertGreaterThan(out(letter.foot), FundDial.wheel.inner, "\(letter.letter)")
+            XCTAssertLessThan(out(letter.foot), FundDial.wheel.outer, "\(letter.letter)")
+        }
+        // The rank is between the two words
+        XCTAssertLessThan(FundDial.rankLetters[3].foot.x, FundDial.rankMiddle.x - 20)
+        XCTAssertGreaterThan(FundDial.rankLetters[4].foot.x, FundDial.rankMiddle.x + 20)
+        XCTAssertLessThan(out(FundDial.rankMiddle), FundDial.wheel.outer)
+        XCTAssertGreaterThan(out(FundDial.rankMiddle), FundDial.wheel.inner)
+        // (two figures are set smaller than one, to clear the words)
+        XCTAssertLessThan(FundDial.rankFigure("23"), FundDial.rankFigure("7"))
+        XCTAssertEqual(FundDial.rankFigure("7"), 41)
+        // "SCORE", the score and the ring are in the opening, the ring under the score
+        for letter in FundDial.scoreLetters { XCTAssertLessThan(out(letter.foot), FundDial.wheel.inner, "\(letter.letter)") }
+        XCTAssertLessThan(out(FundDial.scoreMiddle), 10)
+        XCTAssertLessThan(out(FundDial.arcMiddle) + FundDial.arc.outer * FundDial.arc.wide, FundDial.wheel.inner)
+        XCTAssertGreaterThan(FundDial.arc.from, 90)
+        XCTAssertLessThan(FundDial.arc.from + FundDial.arc.sweep, 270)
+        // The fill: none for nothing, all of the ring for five, and the frame's own share for the 3.7 it is drawn for
+        XCTAssertEqual(FundDial.share(score: 0), 0)
+        XCTAssertEqual(FundDial.share(score: 5), 1)
+        XCTAssertEqual(FundDial.share(score: 7), 1)
+        XCTAssertEqual(FundDial.share(score: 3.7), 0.743, accuracy: 0.005)
+        // Its colours say how the fund stands: the wheel is fallen after the seventh rank, and the ring is green
+        // from a score of 4
+        XCTAssertEqual(["1", "7", "8", "40"].map(FundDial.fallen), [false, false, true, true])
+        XCTAssertEqual([5, 4.5, 4, 3.9, 1].map(FundDial.good), [true, true, true, false, false])
+        // The ranks are as if written round the wheel, an hour apart, which is as far as a turn of one rank goes:
+        // the rank at the top is where the frame's is, and the ranks either side of it are out of its window
+        XCTAssertEqual(FundDial.rankHour, 30)
+        let top = FundDial.point(out: FundDial.rankOut, degrees: FundDial.rankAt)
+        XCTAssertEqual(top.x, FundDial.rankMiddle.x, accuracy: 0.01)
+        XCTAssertEqual(top.y, FundDial.rankMiddle.y, accuracy: 0.01)
+        XCTAssertLessThan(FundDial.rankWindow.far, FundDial.rankHour)
+        XCTAssertLessThan(FundDial.rankWindow.near, FundDial.rankHour / 2)
+        let next = FundDial.point(out: FundDial.rankOut, degrees: FundDial.rankAt - FundDial.rankHour)
+        XCTAssertLessThan(next.x, FundDial.rankMiddle.x - FundDial.rankWindow.gone)
+        // Held, the dial is a fifth larger, and goes a fifth as far as the finger has, and no further than 28
+        XCTAssertEqual(FundRankBadge.heldScale, 1.2)
+        XCTAssertEqual(FundRankBadge.drift(for: .zero), .zero)
+        XCTAssertEqual(FundRankBadge.drift(for: CGVector(dx: 50, dy: 0)).width, 10, accuracy: 0.001)
+        XCTAssertEqual(FundRankBadge.drift(for: CGVector(dx: 0, dy: -400)).height, -28, accuracy: 0.001)
+        XCTAssertEqual(FundRankBadge.drift(for: CGVector(dx: 300, dy: 400)).width, 16.8, accuracy: 0.001)
+        // Its words are on the whole dial only, and its ring goes back from its further end
         XCTAssertEqual(FundDial.Places(.rank).words, 1)
         XCTAssertEqual(FundDial.Places(.score).words, 0)
         XCTAssertEqual(FundDial.Places(.parts).words, 0)
-        // The score is over the dial's middle, with the ring under it and the rank at the dial's top
-        XCTAssertEqual(FundDial.scoreMiddle.y, FundDial.middle.y, accuracy: 3)
-        // (the score stands in the ring's opening)
-        XCTAssertGreaterThan(FundDial.ringMiddle.y, FundDial.scoreMiddle.y + 30)
-        XCTAssertLessThan(FundDial.ringMiddle.y - FundDial.ringOuter, FundDial.scoreMiddle.y)
-        XCTAssertLessThan(FundDial.rankMiddle.y, FundDial.scoreMiddle.y - 40)
+        XCTAssertEqual(FundDial.Places(.rank).ring.fillAt, FundDial.arc.from + FundDial.arc.sweep)
+        XCTAssertEqual(FundDial.Places(.rank).discShown, 0)
+        // Taken apart, the wheel and the ring are drawn as large as the watch's were
+        XCTAssertEqual(FundDial.Places(.parts).face.scale * FundDial.wheel.outer, 1.312 * 94.9, accuracy: 0.01)
+        XCTAssertEqual(FundDial.Places(.parts).ring.place.scale * FundDial.arc.outer, 1.572 * 43, accuracy: 0.01)
     }
 
     /// "Fund rank & review" (532:9525): a rank as it is said, what a fund is ranked among as it is called, and the
@@ -555,10 +586,6 @@ final class MutualFundCatalogueTests: XCTestCase {
         XCTAssertEqual(parts.map(\.sweep).reduce(0, +), 360, accuracy: 0.001)
         XCTAssertEqual(parts.map(\.sweep), parts.map(\.sweep).sorted(by: >))
         XCTAssertTrue(FundPie.parts([]).isEmpty)
-
-        XCTAssertEqual(FundMeter.thumb(share: 0.8, across: 311), 198.489, accuracy: 0.01)
-        XCTAssertEqual(FundMeter.thumb(share: 0, across: 311), 0)
-        XCTAssertLessThan(FundMeter.thumb(share: 0.4, across: 311), FundMeter.thumb(share: 0.8, across: 311))
 
         XCTAssertEqual(FundRanking.average(of: [10, 14], beside: 20), 12)
         XCTAssertEqual(FundRanking.average(of: [], beside: 13.8), 12.5)
@@ -624,7 +651,7 @@ final class MutualFundCatalogueTests: XCTestCase {
     }
 
     /// The dial under each of the page's two tabs, whole under "Market" and taken apart under "Research", and
-    /// zoomed into its ring, which no tab shows now. The ring is the same ring each way, with the lime inside its white whatever
+    /// zoomed into its ring, which no tab shows now. The ring is the same ring each way, with the fill inside it whatever
     /// the score, at rest and on the way from one to another; apart, each part is under the last, tilted back
     func testTheDialUnderTheTabs() {
         XCTAssertEqual(FundRankBadge.Showing.under(tab: 0), .rank)
@@ -641,25 +668,20 @@ final class MutualFundCatalogueTests: XCTestCase {
         XCTAssertEqual(opening(whole.ring), 0, accuracy: 1)
         XCTAssertEqual(opening(zoomed.ring), 180, accuracy: 2)
         // Zoomed, the ring is wider and fills the disc; apart, it is the whole dial's ring, tilted
-        XCTAssertGreaterThan(zoomed.ring.outer, whole.ring.outer * 1.8)
+        XCTAssertGreaterThan(zoomed.ring.outer, whole.ring.outer * 1.6)
         XCTAssertLessThan(zoomed.ring.outer, FundDial.zoomedDisc.radius)
         XCTAssertEqual(apart.ring.outer, whole.ring.outer)
         XCTAssertEqual(apart.ring.from, whole.ring.from)
         XCTAssertLessThan(apart.ring.place.squash, 1)
 
-        // The lime is inside the ring's white for any score, each way and at every step between two of them
-        for (one, other) in [(whole.ring, zoomed.ring), (zoomed.ring, apart.ring), (apart.ring, whole.ring)] {
+        // The fill is inside the ring for any score, each way: back from the ring's further end on the whole
+        // dial, and on from its leading end zoomed
+        for ring in [whole.ring, zoomed.ring, apart.ring] {
             for score in stride(from: 0.0, through: 5.0, by: 0.5) {
-                let lime = FundDial.limeSweep(score: score)
-                for step in 0...10 {
-                    let t = Double(step) / 10
-                    let from = one.from + (other.from - one.from) * t
-                    let sweep = one.sweep + (other.sweep - one.sweep) * t
-                    let edge = one.edgeTurn + (other.edgeTurn - one.edgeTurn) * t
-                    let limeFrom = one.limeFrom(lime) + (other.limeFrom(lime) - one.limeFrom(lime)) * t
-                    XCTAssertGreaterThanOrEqual(limeFrom, from + edge - 0.1, "score \(score), step \(step)")
-                    XCTAssertLessThanOrEqual(limeFrom + lime, from + sweep - edge + 0.1, "score \(score), step \(step)")
-                }
+                let filled = ring.sweep * FundDial.share(score: score)
+                let from = ring.fillGrowsBack ? ring.fillAt - filled : ring.fillAt
+                XCTAssertGreaterThanOrEqual(from, ring.from - 0.01, "score \(score)")
+                XCTAssertLessThanOrEqual(from + filled, ring.from + ring.sweep + 0.01, "score \(score)")
             }
         }
 
@@ -698,7 +720,8 @@ final class MutualFundCatalogueTests: XCTestCase {
         // (the ring is on the face's lower half)
         XCTAssertGreaterThan(tilted.ring.place.middle.y, tilted.face.middle.y)
         XCTAssertLessThan(tilted.ring.place.middle.y - tilted.face.middle.y, 30)
-        XCTAssertLessThan(tilted.score.middle.y, tilted.face.middle.y)
+        // (and the score in the face's opening, a little under its middle)
+        XCTAssertEqual(tilted.score.middle.y, tilted.face.middle.y, accuracy: 6)
         XCTAssertEqual([tilted.rim.shown, tilted.glass.shown, tilted.base.shown], [0, 0, 0])
         let out = (0...4).map { FundDial.Places(.parts, apart: $0) }
         XCTAssertEqual(out.map { $0.rim.shown > 0 }, [false, true, true, true, true])
@@ -738,12 +761,41 @@ final class MutualFundCatalogueTests: XCTestCase {
         XCTAssertEqual(ranking.fund(at: 0)?.name, ranking.fund(at: 1)?.name)
         XCTAssertEqual(ranking.fund(at: ranking.count + 5)?.name, ranking.fund(at: ranking.count)?.name)
 
-        // A fund from the list stands among its category's, of which there are 25 ranks at most: every fund of a
-        // category is on its own dial, the ones that stand lower than 25th at the 25th place
-        XCTAssertEqual(FundRanking.most, 25)
-        let small = MutualFundCatalogue.funds.filter { $0.category == "Small Cap Fund" }
-        XCTAssertGreaterThan(small.count, FundRanking.most)
-        for listed in small {
+        // A sample fund has the list's funds of its kind ranked with it: more than the handful of samples there are
+        XCTAssertGreaterThan(ranking.count, MutualFund.all.filter { $0.kind == .large }.count)
+        XCTAssertLessThanOrEqual(ranking.count, FundRanking.most)
+        XCTAssertGreaterThan(ranking.count, 9)
+        XCTAssertEqual(Set((1...ranking.count).compactMap { ranking.fund(at: $0)?.name.lowercased() }).count, ranking.count)
+
+        // Where it stands gives a fund its score on the dial: its own rating among the first seven, which is a good
+        // one and close to full; less after them, and never a good one, going down to the last
+        XCTAssertEqual(FundRanking.best, 7)
+        var before = Double.infinity
+        for place in 1...ranking.count {
+            guard let fund = ranking.fund(at: place) else { continue }
+            let score = ranking.score(of: fund)
+            XCTAssertLessThanOrEqual(score, fund.rating, fund.name)
+            XCTAssertLessThanOrEqual(score, before, fund.name)
+            XCTAssertEqual(FundDial.fallen(rank: String(place)), place > 7)
+            if place <= 7 {
+                XCTAssertEqual(score, fund.rating, fund.name)
+                XCTAssertTrue(FundDial.good(score: score), fund.name)
+                XCTAssertGreaterThan(FundDial.share(score: score), 0.85, fund.name)
+            } else {
+                XCTAssertFalse(FundDial.good(score: score), fund.name)
+                XCTAssertLessThanOrEqual(score, FundRanking.fallenScores.most, fund.name)
+                XCTAssertGreaterThanOrEqual(score, FundRanking.fallenScores.least, fund.name)
+            }
+            before = score
+        }
+        XCTAssertEqual(ranking.fund(at: ranking.count).map(ranking.score), FundRanking.fallenScores.least)
+
+        // A fund from the list stands among its category's, of which there are 40 ranks at most: every fund of a
+        // category is on its own dial, the ones that stand lower than 40th at the 40th place
+        XCTAssertEqual(FundRanking.most, 40)
+        let flexi = MutualFundCatalogue.funds.filter { $0.category == "Flexi Cap Fund" }
+        XCTAssertGreaterThan(flexi.count, FundRanking.most)
+        for listed in flexi {
             let page = MutualFund.listed(listed)
             let among = FundRanking.of(page)
             XCTAssertEqual(among.count, FundRanking.most, listed.name)
@@ -829,5 +881,69 @@ final class MutualFundCatalogueTests: XCTestCase {
         XCTAssertEqual(context.icon, fund.logo)
         XCTAssertTrue(context.hasLogo)
         XCTAssertEqual(context.questions.count, 2)
+    }
+
+    /// The portfolio page's review sheet rests down (0) or up (`rise`), and scrolls on only from up
+    func testThePortfolioPagesSheet() {
+        let rise = FundPortfolioPage.rise
+        XCTAssertEqual(rise, 275)
+        // The sheet's top is where the card's chart begins: 90 under the card's top
+        XCTAssertEqual(FundPortfolioPage.upTop - FundPortfolioPage.cardTop, 90)
+        // Down, and dragged up: it comes up, and no further however hard it is thrown
+        XCTAssertEqual(FundPortfolioPage.rest(from: 0, aimed: 60), rise)
+        XCTAssertEqual(FundPortfolioPage.rest(from: 0, aimed: 900), rise)
+        // Hardly moved, it goes back
+        XCTAssertEqual(FundPortfolioPage.rest(from: 0, aimed: 10), 0)
+        XCTAssertEqual(FundPortfolioPage.rest(from: 0, aimed: -40), 0)
+        // Up, and dragged down: it goes down, the card whole again
+        XCTAssertEqual(FundPortfolioPage.rest(from: rise, aimed: rise - 60), 0)
+        XCTAssertEqual(FundPortfolioPage.rest(from: rise, aimed: -200), 0)
+        XCTAssertEqual(FundPortfolioPage.rest(from: rise, aimed: rise - 10), rise)
+        // Up, the review scrolls freely
+        XCTAssertEqual(FundPortfolioPage.rest(from: rise, aimed: rise + 180), rise + 180)
+        // From inside the review a throw down stops with the sheet up
+        XCTAssertEqual(FundPortfolioPage.rest(from: rise + 150, aimed: 40), rise)
+        XCTAssertEqual(FundPortfolioPage.rest(from: rise + 150, aimed: rise + 30), rise + 30)
+        // Caught on its way, it goes on the way it is sent, or to the nearer place
+        XCTAssertEqual(FundPortfolioPage.rest(from: 140, aimed: 200), rise)
+        XCTAssertEqual(FundPortfolioPage.rest(from: 140, aimed: 90), 0)
+        XCTAssertEqual(FundPortfolioPage.rest(from: 130, aimed: 132), 0)
+        XCTAssertEqual(FundPortfolioPage.rest(from: 140, aimed: 142), rise)
+    }
+
+    /// "Switch fund plan": the advice's two rows, carried over, are the page's two cards
+    func testTheSwitchPlansCards() {
+        XCTAssertEqual(FundSwitchPlan.Fund.sell.word, "Sell")
+        XCTAssertEqual(FundSwitchPlan.Fund.buy.word, "Buy")
+        XCTAssertNotNil(UIImage(named: FundSwitchPlan.Fund.sell.logo))
+        XCTAssertNotNil(UIImage(named: FundSwitchPlan.Fund.buy.logo))
+        // Each card's pill is its own fund's
+        XCTAssertEqual(FundSwitchPlan.Fund.sell.action, "Sell Fund")
+        XCTAssertEqual(FundSwitchPlan.Fund.buy.action, "Buy Fund")
+        XCTAssertEqual(FundSwitchPlan.cardHeight, 192)
+        // The page as it is at rest keeps what it was given
+        let page = FundSwitchPlanPage(sell: .zero, buy: .zero, move: 1, grow: 1) {}
+        XCTAssertEqual(page.animatableData.first, 1)
+        XCTAssertEqual(page.animatableData.second, 1)
+    }
+
+    /// The portfolio card's figures as they run up, and when the sheet follows
+    func testThePortfolioCardsRun() {
+        XCTAssertEqual(PortfolioWorthCard.written(830_280), "₹8,30,280")
+        XCTAssertEqual(PortfolioWorthCard.written(0), "₹0")
+        XCTAssertEqual(PortfolioWorthCard.eased(0), 0)
+        XCTAssertEqual(PortfolioWorthCard.eased(1), 1)
+        XCTAssertEqual(PortfolioWorthCard.eased(0.5), 0.5, accuracy: 0.0001)
+        // It only goes up
+        let parts = (0...20).map { PortfolioWorthCard.eased(Double($0) / 20) }
+        XCTAssertEqual(parts, parts.sorted())
+        // The worth hidden from its trailing end, digit by digit, its commas kept
+        XCTAssertEqual(PortfolioWorthCard.written(830_280, hiding: 0), "₹8,30,280")
+        XCTAssertEqual(PortfolioWorthCard.written(830_280, hiding: 1), "₹8,30,28•")
+        XCTAssertEqual(PortfolioWorthCard.written(830_280, hiding: 3), "₹8,30,•••")
+        XCTAssertEqual(PortfolioWorthCard.written(830_280, hiding: PortfolioWorthCard.digits), "₹•,••,•••")
+        XCTAssertEqual(PortfolioWorthCard.written(830_280, hiding: 9), "₹•,••,•••")
+        // The sheet has 0.4 s of the run left when it sets off
+        XCTAssertGreaterThan(PortfolioWorthCard.lead + PortfolioWorthCard.run - 0.4, 1)
     }
 }
