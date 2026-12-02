@@ -2,9 +2,10 @@ import SwiftUI
 
 @main
 struct MutualFundsPrototypeApp: App {
-    /// With no flag the app opens on the area being worked on (`plainArea`): the mutual funds homepage, for now,
-    /// which is pushed over the app's tabs (`AppRoot`) and goes back to them by its home button. (On the tabs, when
-    /// they are the area, a tap on the advisor's pill opens the chat.)
+    /// With no flag the app opens on the area being worked on (`plainArea`): the mutual funds' portfolio page, for
+    /// now (`FundPortfolioPage`; `-portfolioPage` asks for it), which is pushed over the app's tabs (`AppRoot`) and
+    /// goes back to them by its back button. (On the tabs, when they are the area, a tap on the advisor's pill
+    /// opens the chat.)
     /// `-tabs` opens the app under its three tabs (`AppTabsView`), on the homepage; `-tab portfolio` (or `chats`)
     /// opens it on another. `-mf` (or any `-mf…` flag) opens the mutual funds homepage
     /// (`MutualFundsHomeV2View`), and `-mfHomeV1` its first version (`MutualFundsHomeView`).
@@ -15,8 +16,14 @@ struct MutualFundsPrototypeApp: App {
 
     /// What a launch with no flag opens. The owner opens the app on a phone, where there are no flags, and asked
     /// for the last area changed to be what it opens on: set this to that area's entry
-    enum PlainArea { case tabs, mutualFunds }
-    static let plainArea = PlainArea.mutualFunds
+    enum PlainArea { case tabs, mutualFunds, fundPortfolio }
+    static let plainArea = PlainArea.fundPortfolio
+
+    /// `-portfolioPage`, and a plain launch while the portfolio page is the area being worked on
+    static let opensOnFundPortfolio: Bool = {
+        if ProcessInfo.processInfo.arguments.contains("-portfolioPage") { return true }
+        return plainLaunch && plainArea == .fundPortfolio
+    }()
 
     /// `-mf`, or any flag that opens a page of the mutual funds' (`-mfPortfolio`, `-mfFund`); and a plain launch
     /// while the mutual funds are the area being worked on
@@ -30,7 +37,7 @@ struct MutualFundsPrototypeApp: App {
     static let plainLaunch: Bool = {
         let args = ProcessInfo.processInfo.arguments
         if args.contains(where: { $0.hasPrefix("-fd") || $0.hasPrefix("-mf") || $0.hasPrefix("-onboarding") || $0.hasPrefix("-welcome") }) { return false }
-        return !args.contains { ["chat", "-fund", "-home", "-widgetsOnly", "-homeV1", "-homeV2", "-homeV3", "-homeV4", "-tabs", "-tab"].contains($0) }
+        return !args.contains { ["chat", "-fund", "-home", "-widgetsOnly", "-homeV1", "-homeV2", "-homeV3", "-homeV4", "-tabs", "-tab", "-portfolioPage"].contains($0) }
     }()
 
     /// A flag that only picks a version inside the onboarding (`-reportSimple`, `-researchGather`) opens the
@@ -90,6 +97,9 @@ struct AppRoot: View {
     @State private var fundsHeld = false
     @State private var showsFixedDeposits = false
     @State private var depositsHeld = false
+    /// The mutual funds' portfolio page (`FundPortfolioPage`) is up, as it is from the start when the app opens
+    /// on it. Nothing in the app opens it yet
+    @State private var showsFundPortfolio = MutualFundsPrototypeApp.opensOnFundPortfolio
     /// How often a page over the tabs has asked for the homepage
     @State private var homeAsked = 0
 
@@ -121,7 +131,7 @@ struct AppRoot: View {
                 .environment(\.homeAsked, homeAsked)
                 .environment(\.footCarried, carried)
                 .onPreferenceChange(AppTabKey.self) { if let tab = $0 { appTab = tab } }
-                .accessibilityHidden(showsMutualFunds || showsFixedDeposits)
+                .accessibilityHidden(showsMutualFunds || showsFixedDeposits || showsFundPortfolio)
             if showsMutualFunds {
                 MutualFundsHomeV2View(startsOn: fundsHeld ? .portfolio : nil) {
                     closeFunds(home: true)
@@ -146,6 +156,13 @@ struct AppRoot: View {
                 .transition(.move(edge: .trailing))
                 .zIndex(1)
             }
+            if showsFundPortfolio {
+                FundPortfolioPage {
+                    withAnimation(Self.push) { showsFundPortfolio = false }
+                }
+                .transition(.move(edge: .trailing))
+                .zIndex(1)
+            }
             if carrying {
                 // The foot, over both pages: the pill as it is on both, and the bar between the two
                 ZStack {
@@ -158,7 +175,7 @@ struct AppRoot: View {
     }
 
     private func open(_ area: AppArea) {
-        guard !showsMutualFunds, !showsFixedDeposits, !carrying else { return }
+        guard !showsMutualFunds, !showsFixedDeposits, !showsFundPortfolio, !carrying else { return }
         switch area {
         case .mutualFunds(let held):
             fundsHeld = held

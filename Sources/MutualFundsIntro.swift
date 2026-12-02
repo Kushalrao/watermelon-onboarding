@@ -10,7 +10,8 @@ import SwiftUI
 /// 2. "Look at best rank funds in categories": the phone zooms into the list's first fund, the best of its
 ///    kind. The list grows about that fund and is gone, the fund's name goes to the top, and its dial comes out
 ///    of its logo, with its rank and no score.
-/// 3. "And there fund scores": the dial's ring comes in, the lime going round as the score rolls in.
+/// 3. "And there fund scores": the dial's "SCORE" and its ring come in, the lime going round as the score rolls
+///    in.
 ///
 /// The frames draw the second with the score on the dial and the third without; the owner asked for them the
 /// other way, the rank first and the score after it. A fourth "Next" takes the card away.
@@ -229,8 +230,9 @@ struct FundsIntro: View {
             .blur(radius: zoomed ? 6 : 0)
             .accessibilityHidden(zoomed)
             if let first = Self.funds.first {
-                // 541:19947: the first fund's dial, out of its logo: with its rank, and then its score
-                FundDial.Still(rank: "1", score: first.score, scored: scored)
+                // 541:19947: the first fund's dial, out of its logo: with its rank, and then its score. The frame
+                // has the dial as it was; this is the fund page's dial as it is now (917:6334)
+                FundDial.Still(rank: "1", score: first.score, worded: true, scored: scored)
                     .scaleEffect(zoomed ? 1 : 0.2)
                     .offset(x: zoomed ? Self.dialPlace.x : Self.logoMiddle.x - 100, y: zoomed ? Self.dialPlace.y : Self.logoMiddle.y - 100)
                     .opacity(zoomed ? 1 : 0)

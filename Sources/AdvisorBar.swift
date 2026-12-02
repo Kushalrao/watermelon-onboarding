@@ -44,7 +44,7 @@ private struct AdvisorBar: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .environment(\.askAbout, AskAbout(held: heldWidget?.context, hold: hold, send: { open(with: $0) }, open: { open(with: nil) }))
+            .environment(\.askAbout, AskAbout(held: heldWidget?.context, composing: isComposing, hold: hold, send: { open(with: $0) }, open: { open(with: nil) }))
             // A fund's page takes its own bar out of the way while the composer is up
             .transformPreference(FundFootCoveredKey.self) { $0 = $0 || (!restingPill && isComposing) }
             .environment(\.advisorBarActionTaps, actionTaps)
@@ -160,6 +160,8 @@ private struct AdvisorBar: ViewModifier {
 struct AskAbout {
     /// The widget lifted out by a hold, if any
     var held: FundContext?
+    /// The composer is up
+    var composing = false
     var hold: (FundContext, CGRect) -> Void = { _, _ in }
     var send: (FundContext) -> Void = { _ in }
     /// Opens the composer with nothing attached
@@ -203,12 +205,61 @@ extension EnvironmentValues {
 
 private struct Askable: ViewModifier {
     let context: FundContext
+    var enabled = true
     @Environment(\.askAbout) private var ask
 
     func body(content: Content) -> some View {
         content
-            .widgetHold(isHeld: ask.held == context) { ask.hold(context, $0) }
-            .contextSwipe { ask.send(context) }
+            .widgetHold(isHeld: ask.held == context, enabled: enabled) { ask.hold(context, $0) }
+            .contextSwipe(enabled: enabled) { ask.send(context) }
+    }
+}
+
+/// The layer behind the advisor's field at the foot of a page, which the owner asked for: a blur of what scrolls
+/// under the field, none at its top and deepening to its foot. The system has no blur whose depth changes along
+/// it, so it is three of its materials, each thicker than the last and each coming in lower down.
+struct AdvisorFootBlur: View {
+    var body: some View {
+        ZStack {
+            layer(.ultraThinMaterial, from: 0, to: 0.5)
+            layer(.thinMaterial, from: 0.3, to: 0.8)
+            layer(.regularMaterial, from: 0.6, to: 1)
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    /// A material that is not there down to `from` of the way and all there by `to`
+    private func layer(_ material: Material, from: CGFloat, to: CGFloat) -> some View {
+        Rectangle()
+            .fill(material)
+            .mask(LinearGradient(stops: [.init(color: .clear, location: from), .init(color: .black, location: to)], startPoint: .top, endPoint: .bottom))
+    }
+}
+
+/// 839:7951: the advisor's field at the foot of a page (the chat's input as the agent's entrypoint, 176:10856),
+/// as something to tap: it opens the advisor's composer, and is out of the way while that is up. Needs
+/// `advisorBar()` or `advisorComposer(pillRise:)` above it.
+struct AdvisorField: View {
+    /// Her picture is before the words (176:10865). "Switch fund plan" has the field without it (900:4011)
+    var photo = true
+    @Environment(\.askAbout) private var ask
+
+    var body: some View {
+        ChatInputLayout(advisor: photo) {
+            ChatInputParts.words("Ask your advisor", typed: false)
+                .fixedSize()
+                .padding(.vertical, 3) // Gap: 3 over and under the words, no spacing token
+        } end: {
+            ChatInputEnd(kind: .voice)
+        }
+        .contentShape(Capsule())
+        .onTapGesture { ask.open() }
+        .opacity(ask.composing ? 0 : 1)
+        .animation(.easeOut(duration: 0.2), value: ask.composing)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Ask your advisor")
+        .accessibilityAddTraits(.isButton)
     }
 }
 
@@ -247,4 +298,8 @@ extension View {
 
     /// Hold to lift this widget out with questions; swipe it right to ask about it. Needs `advisorBar()` above it.
     func askable(_ context: FundContext) -> some View { modifier(Askable(context: context)) }
+
+    /// The same, for a widget that something of its page's can be over (a sheet): it is held and swiped only
+    /// while `enabled`
+    func askable(_ context: FundContext, enabled: Bool) -> some View { modifier(Askable(context: context, enabled: enabled)) }
 }

@@ -101,6 +101,66 @@ enum FundContext: Equatable {
     /// A fund's row in the mutual funds marketplace (`MutualFundRow`): the homepage's lists, search, the category
     /// pages
     case listed(ListedFund)
+    /// A widget of the advisor's: what she says to do with a fund, what is held, the portfolio's cards
+    case advisory(AdvisoryWidget)
+
+    /// The advisor's widgets: on a fund's page (`FundSwitchAdvice`, `FundYourInvestment`), on "Switch fund plan"
+    /// (`FundSwitchPlan`'s two cards) and on the portfolio's page (`FundPortfolioPage`)
+    enum AdvisoryWidget: Equatable {
+        case switchAdvice, yourInvestment, sellFund, buyFund, portfolioWorth, monthlyReview, portfolioSwitch
+        /// "Switch fund plan"'s rows that open: the advisor's comments on each fund, and the exit load and tax
+        case sellComments, buyComments, exitLoad
+
+        var title: String {
+            switch self {
+            case .switchAdvice, .portfolioSwitch: "Switch your fund"
+            case .yourInvestment: "Your investment"
+            case .sellFund: "Kotak Pru Large Cap"
+            case .buyFund: "Nippon Pru Large Cap"
+            case .portfolioWorth: "Mutual funds portfolio"
+            case .monthlyReview: "December review"
+            case .sellComments, .buyComments: "Advisor comments"
+            case .exitLoad: "Exit load & tax implications"
+            }
+        }
+
+        var subtitle: String {
+            switch self {
+            case .switchAdvice, .portfolioSwitch: "Sell Kotak, buy Nippon"
+            case .yourInvestment: "Rs3,84,508 · up 38.32%"
+            case .sellFund: "Sell · Full · Rs2,50,000"
+            case .buyFund: "Buy · Full · Rs2,50,000"
+            case .portfolioWorth: "₹8,30,280 · up 13.8%"
+            case .monthlyReview: "Monthly portfolio review"
+            case .sellComments, .exitLoad: "Kotak Pru Large Cap"
+            case .buyComments: "Nippon Pru Large Cap"
+            }
+        }
+
+        var questions: [String] {
+            switch self {
+            case .switchAdvice, .portfolioSwitch: ["Why should I switch?", "What will it cost me?"]
+            case .yourInvestment: ["How is it doing?", "Should I add more?"]
+            case .sellFund: ["Why sell this fund?", "What is the exit load?"]
+            case .buyFund: ["Why this fund instead?", "How has it done lately?"]
+            case .portfolioWorth: ["Why did it jump here?", "Am I on track?"]
+            case .monthlyReview: ["What changed this month?", "What should I do next?"]
+            case .sellComments, .buyComments: ["What does the advisor say?", "Why this call?"]
+            case .exitLoad: ["How much exit load will I pay?", "What tax applies?"]
+            }
+        }
+
+        /// What stands for it on the composer's chip: the logo of the fund it is about (the fund to sell, where
+        /// it is about the two), the month's mark, the fund page's "Market" mark for the portfolio
+        var logo: String? {
+            switch self {
+            case .switchAdvice, .portfolioSwitch, .yourInvestment, .sellFund, .sellComments, .exitLoad: FundSwitchPlan.Fund.sell.logo
+            case .buyFund, .buyComments: FundSwitchPlan.Fund.buy.logo
+            case .monthlyReview: "MFPortfolioMonth"
+            case .portfolioWorth: "MFDetailTabMarket"
+            }
+        }
+    }
 
     /// The cards on a mutual fund's page
     enum FundSection: Equatable {
@@ -169,6 +229,7 @@ enum FundContext: Equatable {
     /// The chip's icon in the composer
     var icon: String {
         if case .listed(let listed) = self, let logo = listed.logo, !logo.isEmpty { return logo }
+        if case .advisory(let widget) = self, let logo = widget.logo { return logo }
         if let logo = fund?.logo, !logo.isEmpty { return logo }
         return deposit?.logo ?? "MetaIcon"
     }
@@ -176,6 +237,7 @@ enum FundContext: Equatable {
     /// The icon is a square logo, which the chip fits to its slot; the fund page's own icon is drawn at its size
     var hasLogo: Bool {
         if case .listed(let listed) = self { return listed.logo?.isEmpty == false }
+        if case .advisory(let widget) = self { return widget.logo != nil }
         return deposit != nil || fund?.logo?.isEmpty == false
     }
 
@@ -192,6 +254,7 @@ enum FundContext: Equatable {
         case .bank(_, let section, _): section.title
         case .fundCard(_, let section): section.title
         case .listed(let listed): listed.name
+        case .advisory(let widget): widget.title
         }
     }
 
@@ -208,6 +271,7 @@ enum FundContext: Equatable {
         case .bank(let name, _, _): name
         case .fundCard(let name, _): name
         case .listed(let listed): listed.kindLine
+        case .advisory(let widget): widget.subtitle
         }
     }
 
@@ -216,6 +280,7 @@ enum FundContext: Equatable {
         if case .bank(_, let section, _) = self { return section.questions }
         if case .fundCard(_, let section) = self { return section.questions }
         if case .listed = self { return ["Is this fund right for me?", "How has it done lately?"] }
+        if case .advisory(let widget) = self { return widget.questions }
         if let deposit { return ["Is \(deposit.name) safe?", "What if I break it early?"] }
         return ["Explain me the terms", "Why is the ratio so high?"]
     }
@@ -239,6 +304,19 @@ enum FundContext: Equatable {
                 MutualFundRow(listed, holdable: false) {}
                     .padding(SpacingScale.spaceLg)
             }
+        case .advisory(let widget):
+            switch widget {
+            case .switchAdvice: FundSwitchAdvice()
+            case .yourInvestment: FundYourInvestment()
+            case .sellFund: FundSwitchPlanCard.whole(.sell)
+            case .buyFund: FundSwitchPlanCard.whole(.buy)
+            case .portfolioWorth: PortfolioWorthCard()
+            case .monthlyReview: PortfolioMonthCard()
+            case .portfolioSwitch: PortfolioSwitchCard()
+            case .sellComments: FundSwitchPlanRow(title: "Advisor comments")
+            case .buyComments: FundSwitchPlanRow(title: "Advisor comments", quiet: true)
+            case .exitLoad: FundSwitchPlanRow(title: "Exit load & tax implications", quiet: true)
+            }
         case .bank(_, let section, let v2):
             if let deposit {
                 if v2 {
@@ -255,6 +333,7 @@ enum FundContext: Equatable {
 /// copy can be drawn exactly where it was; the original is hidden while held.
 private struct WidgetHoldModifier: ViewModifier {
     let isHeld: Bool
+    var enabled = true
     let onHold: (CGRect) -> Void
     @State private var frame: CGRect = .zero
     @State private var pressing = false
@@ -268,6 +347,7 @@ private struct WidgetHoldModifier: ViewModifier {
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame = $0 }
             .background(
                 LongPressAttach(
+                    enabled: enabled,
                     onPressing: { down in
                         pressing = down
                         if down { Haptics.prepare() }
@@ -281,6 +361,8 @@ private struct WidgetHoldModifier: ViewModifier {
 /// Installs a long-press recognizer on the enclosing `UIScrollView`, gated to this widget's bounds.
 /// (A SwiftUI `onLongPressGesture` inside the scroll view does not fire reliably.)
 struct LongPressAttach: UIViewRepresentable {
+    /// The widget can be held now: one that something of its page's is over (a sheet) cannot
+    var enabled = true
     let onPressing: (Bool) -> Void
     let onHold: () -> Void
 
@@ -295,6 +377,7 @@ struct LongPressAttach: UIViewRepresentable {
     }
 
     func updateUIView(_ view: AnchorView, context: Context) {
+        context.coordinator.enabled = enabled
         context.coordinator.onPressing = onPressing
         context.coordinator.onHold = onHold
     }
@@ -312,10 +395,14 @@ struct LongPressAttach: UIViewRepresentable {
     }
 
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        var enabled = true
         var onPressing: (Bool) -> Void = { _ in }
         var onHold: () -> Void = {}
         private weak var anchor: UIView?
         private var press: UILongPressGestureRecognizer?
+        /// The recognizer is on a page's scroll view, and is put aside with the page's (`WidgetGestures`). One on
+        /// the window is of a widget that is not in a page's scroll: on what covers the page, say
+        private var onPage = false
 
         func attach(to anchor: UIView) {
             guard press == nil, anchor.window != nil else { return }
@@ -324,6 +411,7 @@ struct LongPressAttach: UIViewRepresentable {
             // No scroll view (e.g. an onboarding screen): listen on the window instead
             guard let host = v ?? anchor.window else { return }
             self.anchor = anchor
+            onPage = v != nil
             let press = UILongPressGestureRecognizer(target: self, action: #selector(handle(_:)))
             press.minimumPressDuration = 0.45
             press.allowableMovement = 12
@@ -344,7 +432,7 @@ struct LongPressAttach: UIViewRepresentable {
         }
 
         func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
-            guard let anchor, !WidgetGestures.suspended else { return false }
+            guard let anchor, enabled, !(onPage && WidgetGestures.suspended) else { return false }
             let point = gesture.location(in: anchor)
             // A long press on text is the text's, to select it; the widget lifts from anywhere else on it
             return anchor.bounds.contains(point) && !SelectableTextView.isText(at: point, in: anchor)
@@ -357,14 +445,15 @@ struct LongPressAttach: UIViewRepresentable {
 }
 
 extension View {
-    func widgetHold(isHeld: Bool, onHold: @escaping (CGRect) -> Void) -> some View {
-        modifier(WidgetHoldModifier(isHeld: isHeld, onHold: onHold))
+    func widgetHold(isHeld: Bool, enabled: Bool = true, onHold: @escaping (CGRect) -> Void) -> some View {
+        modifier(WidgetHoldModifier(isHeld: isHeld, enabled: enabled, onHold: onHold))
     }
 }
 
 /// Swipe a widget to the right to send it to the input as context. The widget follows the finger,
 /// ticks at the threshold, then springs back as the composer opens.
 private struct ContextSwipeModifier: ViewModifier {
+    var enabled = true
     let onSend: () -> Void
     @State private var dragX: CGFloat = 0
     @State private var pastThreshold = false
@@ -380,6 +469,7 @@ private struct ContextSwipeModifier: ViewModifier {
             .shadow(color: Color.black.opacity(0.12 * lift), radius: 18, x: 0, y: 8)
             .background(
                 RightSwipeAttach(
+                    enabled: enabled,
                     onChanged: { dx in
                         if dragX == 0 { Haptics.prepare() }
                         // Follows the finger 1:1 up to the threshold, then eases off
@@ -411,6 +501,8 @@ private struct ContextSwipeModifier: ViewModifier {
 /// vertical drags scroll the page as usual. (A SwiftUI `DragGesture` would claim the touch first and
 /// block scrolling; `UIGestureRecognizerRepresentable` has the same problem.)
 struct RightSwipeAttach: UIViewRepresentable {
+    /// The widget can be swiped now (`LongPressAttach.enabled`)
+    var enabled = true
     let onChanged: (CGFloat) -> Void
     let onEnded: (CGFloat) -> Void
 
@@ -425,6 +517,7 @@ struct RightSwipeAttach: UIViewRepresentable {
     }
 
     func updateUIView(_ view: AnchorView, context: Context) {
+        context.coordinator.enabled = enabled
         context.coordinator.onChanged = onChanged
         context.coordinator.onEnded = onEnded
     }
@@ -442,10 +535,13 @@ struct RightSwipeAttach: UIViewRepresentable {
     }
 
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        var enabled = true
         var onChanged: (CGFloat) -> Void = { _ in }
         var onEnded: (CGFloat) -> Void = { _ in }
         private weak var anchor: UIView?
         private var pan: UIPanGestureRecognizer?
+        /// On a page's scroll view, and put aside with the page's (`LongPressAttach.Coordinator.onPage`)
+        private var onPage = false
 
         func attach(to anchor: UIView) {
             guard pan == nil, anchor.window != nil else { return }
@@ -455,6 +551,7 @@ struct RightSwipeAttach: UIViewRepresentable {
             // No scroll view (e.g. an onboarding screen): listen on the window instead
             guard let host = scrollView ?? anchor.window else { return }
             self.anchor = anchor
+            onPage = scrollView != nil
             let pan = UIPanGestureRecognizer(target: self, action: #selector(handle(_:)))
             pan.delegate = self
             host.addGestureRecognizer(pan)
@@ -472,7 +569,7 @@ struct RightSwipeAttach: UIViewRepresentable {
         }
 
         func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
-            guard let pan = gesture as? UIPanGestureRecognizer, let anchor, !WidgetGestures.suspended else { return false }
+            guard let pan = gesture as? UIPanGestureRecognizer, let anchor, enabled, !(onPage && WidgetGestures.suspended) else { return false }
             guard anchor.bounds.contains(pan.location(in: anchor)), !SwipeShield.covers(pan) else { return false }
             // Where the finger is going: by how far it has gone, or, when that still reads nothing as the pan
             // asks to begin (as it does on the fund's badge, `SidewaysDragAttach`), by how fast it is going
@@ -482,7 +579,10 @@ struct RightSwipeAttach: UIViewRepresentable {
         }
 
         func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
-            false
+            // On a page's scroll view the scroll waits for this to fail. On the window nothing waits for it, and a
+            // scroll view under the finger (the page that this widget's is over) would take the touch first: it
+            // goes along with that one, which a drag across does not move
+            !onPage
         }
     }
 }
@@ -516,11 +616,11 @@ struct SwipeShield: UIViewRepresentable {
 
 extension View {
     @ViewBuilder
-    func contextSwipe(onSend: @escaping () -> Void) -> some View {
+    func contextSwipe(enabled: Bool = true, onSend: @escaping () -> Void) -> some View {
         if ProcessInfo.processInfo.arguments.contains("-noContextSwipe") {
             self
         } else {
-            modifier(ContextSwipeModifier(onSend: onSend))
+            modifier(ContextSwipeModifier(enabled: enabled, onSend: onSend))
         }
     }
 }
